@@ -14,7 +14,7 @@ namespace TheAccountant.Web.Models
 
         public DateTime? Date { get; set; }
 
-        [StringLength(250)]
+        [StringLength(2000)]
         public string Description { get; set; } = string.Empty;
 
         [StringLength(150)]

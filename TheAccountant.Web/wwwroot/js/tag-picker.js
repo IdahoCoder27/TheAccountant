@@ -19,6 +19,7 @@
         const catalog = new Map();
 
         let selected = [];
+        let renderedOptionNames = null;
 
         for (const option of picker.querySelector("[data-tag-catalog]").options) {
             const name = normalizeWhitespace(option.value);
@@ -42,41 +43,56 @@
                 .filter(name => normalize(name).includes(term))
                 .sort((left, right) => left.localeCompare(right));
 
-            options.replaceChildren();
+            const namesKey = JSON.stringify(names);
 
-            for (const name of names) {
-                const label = document.createElement("label");
-                label.className = "tag-picker-option";
+            // Rebuild only when the available options change.
+            // Selecting a checkbox keeps the existing elements in place.
+            if (namesKey !== renderedOptionNames) {
+                const fragment = document.createDocumentFragment();
 
-                const checkbox = document.createElement("input");
-                checkbox.type = "checkbox";
-                checkbox.value = name;
+                for (const name of names) {
+                    const label = document.createElement("label");
+                    label.className = "tag-picker-option";
 
-                checkbox.checked = selected.some(
-                    tag => normalize(tag) === normalize(name)
+                    const checkbox = document.createElement("input");
+                    checkbox.type = "checkbox";
+                    checkbox.value = name;
+
+                    const text = document.createElement("span");
+                    text.textContent = name;
+
+                    label.append(checkbox, text);
+                    fragment.append(label);
+
+                    checkbox.addEventListener("change", () => {
+                        if (checkbox.checked) {
+                            if (!add(name)) {
+                                checkbox.checked = selected.some(
+                                    tag => normalize(tag) === normalize(name)
+                                );
+                            }
+                        } else {
+                            remove(name);
+                        }
+                    });
+                }
+
+                options.replaceChildren(fragment);
+                renderedOptionNames = namesKey;
+            }
+
+            // Update state without replacing or refocusing the checkboxes.
+            const selectedNames = new Set(selected.map(normalize));
+
+            for (const checkbox of options.querySelectorAll(
+                'input[type="checkbox"]'
+            )) {
+                checkbox.checked = selectedNames.has(
+                    normalize(checkbox.value)
                 );
 
                 checkbox.disabled =
                     !checkbox.checked && selected.length >= 10;
-
-                const text = document.createElement("span");
-                text.textContent = name;
-
-                label.append(checkbox, text);
-                options.append(label);
-
-                checkbox.addEventListener("change", () => {
-                    if (checkbox.checked) {
-                        add(name);
-                    } else {
-                        remove(name);
-                    }
-
-                    // Restore focus after rebuilding the options.
-                    [...options.querySelectorAll("input")]
-                        .find(input => input.value === name)
-                        ?.focus();
-                });
             }
 
             empty.hidden = names.length > 0;
@@ -292,17 +308,30 @@
 
         if (modal) {
             modal.addEventListener("show.bs.modal", event => {
+                const transactionIdInput =
+                    modal.querySelector("[data-tag-transaction-id]");
+
+                // Bulk tagging starts with an empty list of tags to add.
+                if (!transactionIdInput) {
+                    setValue("");
+                    return;
+                }
+
                 const button = event.relatedTarget;
 
                 if (!button) {
                     return;
                 }
 
-                modal.querySelector("[data-tag-transaction-id]").value =
-                    button.dataset.transactionId;
+                transactionIdInput.value = button.dataset.transactionId;
 
-                modal.querySelector("[data-tag-description]").textContent =
-                    button.dataset.description;
+                const description =
+                    modal.querySelector("[data-tag-description]");
+
+                if (description) {
+                    description.textContent =
+                        button.dataset.description || "";
+                }
 
                 setValue(button.dataset.tags);
             });

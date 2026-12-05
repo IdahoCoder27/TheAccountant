@@ -16,7 +16,7 @@ namespace TheAccountant.Web.Models
         [Display(Name = "Transaction Date")]
         public DateTime Date { get; set; }
 
-        [StringLength(250)]
+        [StringLength(2000)]
         public string Description { get; set; } = string.Empty;
 
         [StringLength(150)]

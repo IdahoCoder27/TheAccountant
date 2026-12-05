@@ -46,6 +46,34 @@
           class="glass-card p-3 mb-3 d-flex flex-wrap align-items-end gap-2">
 
         <div>
+            <label for="categoryFilter" class="form-label">
+                Filter by category
+            </label>
+
+            <select id="categoryFilter"
+                    name="categoryFilter"
+                    class="form-select">
+
+                <option value="">
+                    All Categories
+                </option>
+
+                <option value="Uncategorized"
+                        selected="@(Model.CategoryFilter == "Uncategorized")">
+                    Uncategorized
+                </option>
+
+                @foreach (var category in Model.AvailableCategories)
+                {
+                    <option value="@category"
+                            selected="@(Model.CategoryFilter == category)">
+                        @category
+                    </option>
+                }
+
+            </select>
+        </div>
+        <div>
             <label for="tagFilter" class="form-label">
                 Filter by tag
             </label>
@@ -151,6 +179,33 @@
     }
     else
     {
+        <div class="glass-card p-3 mb-3 d-flex flex-wrap align-items-center gap-3">
+            <span id="bulkSelectionCount"
+                  role="status"
+                  aria-live="polite">
+                0 selected
+            </span>
+
+            <button type="button"
+                    id="bulkTagsOpen"
+                    class="btn btn-account-primary"
+                    data-bs-toggle="modal"
+                    data-bs-target="#bulkTagsModal"
+                    disabled>
+                Add tags to selected
+            </button>
+
+            <button type="button"
+                    id="bulkSelectionClear"
+                    class="btn btn-outline-secondary"
+                    disabled>
+                Clear selection
+            </button>
+
+            <span class="small">
+                Up to 500 transactions per batch.
+            </span>
+        </div>
         <div class="transaction-table-card glass-card">
 
             <div class="transaction-table-wrapper">
@@ -159,6 +214,13 @@
 
                     <thead>
                         <tr>
+                            <th scope="col" class="text-center" style="width: 3rem;">
+                                <input type="checkbox"
+                                       id="bulkSelectAll"
+                                       class="form-check-input m-0"
+                                       aria-label="Select all listed transactions"
+                                       title="Select all listed transactions" />
+                            </th>
                             <th>Date</th>
                             <th>Description</th>
                             <th>Account</th>
@@ -175,7 +237,15 @@
                         @foreach (var transaction in Model.Transactions)
                         {
                             <tr>
-
+                                <td class="text-center">
+                                    <input type="checkbox"
+                                           class="form-check-input m-0"
+                                           name="ids"
+                                           value="@transaction.Id"
+                                           form="bulkTagsForm"
+                                           data-bulk-tag-id
+                                           aria-label="Select transaction @transaction.Id: @transaction.Description" />
+                                </td>
                                 <td class="transaction-date">
                                     @transaction.Date.ToString("MMM d, yyyy")
                                 </td>
@@ -412,6 +482,14 @@
 
                     </div>
 
+                    <input type="hidden"
+                           name="categoryFilter"
+                           value="@Model.CategoryFilter" />
+
+                    <input type="hidden"
+                           name="tag"
+                           value="@Model.Tag" />
+
                 </div>
 
                 <div class="modal-footer">
@@ -529,4 +607,74 @@
         </div>
     </div>
 </div>
+<div class="modal fade"
+     id="bulkTagsModal"
+     tabindex="-1"
+     aria-labelledby="bulkTagsModalLabel"
+     aria-hidden="true">
 
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content category-modal">
+            <form id="bulkTagsForm"
+                  asp-controller="Transactions"
+                  asp-action="AddTagsToSelected"
+                  method="post">
+
+                <div class="modal-header">
+                    <h5 class="modal-title" id="bulkTagsModalLabel">
+                        Add tags to selected transactions
+                    </h5>
+
+                    <button type="button"
+                            class="btn-close"
+                            data-bs-dismiss="modal"
+                            aria-label="Close">
+                    </button>
+                </div>
+
+                <div class="modal-body">
+                    <input type="hidden"
+                           name="tag"
+                           value="@Model.Tag" />
+
+                    <p id="bulkTagsSummary"></p>
+
+                    <p class="small">
+                        Existing tags are kept. Tags already assigned
+                        to a transaction are skipped.
+                    </p>
+
+                    <div id="bulkTagsError"
+                         class="alert alert-danger"
+                         role="alert"
+                         hidden>
+                    </div>
+
+                    <partial name="_TagPicker"
+                             model="@(new TheAccountant.Web.Models.ViewModels.TagPickerViewModel
+                             {
+                                 Id = "bulkTags",
+                                 AvailableTags = Model.AvailableTags
+                             })" />
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button"
+                            class="btn btn-outline-secondary"
+                            data-bs-dismiss="modal">
+                        Cancel
+                    </button>
+
+                    <button type="submit"
+                            class="btn btn-account-primary">
+                        Apply tags
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/bulk-tags.js" asp-append-version="true"></script>
+}
