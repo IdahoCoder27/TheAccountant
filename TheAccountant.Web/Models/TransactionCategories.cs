@@ -14,17 +14,22 @@
             "Healthcare",
             "Insurance",
             "Utilities",
+            "Phone",
+            "Internet",
             "Subscriptions",
             "Entertainment",
             "Travel",
             "Personal Care",
             "Home",
+            "Home Maintenance",
+            "Mortgage",
             "Automotive",
             "Pets",
             "Education",
             "Gifts",
             "Hosting",
             "Taxes",
+            "Bank Fees",
             "Other"
         ];
     }

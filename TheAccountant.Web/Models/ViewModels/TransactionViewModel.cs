@@ -21,7 +21,7 @@ namespace TheAccountant.Web.Models.ViewModels
         public DateTime Date { get; set; } = DateTime.Today;
 
         [Required]
-        [StringLength(250)]
+        [StringLength(2000)]
         public string Description { get; set; } = string.Empty;
 
         [StringLength(150)]

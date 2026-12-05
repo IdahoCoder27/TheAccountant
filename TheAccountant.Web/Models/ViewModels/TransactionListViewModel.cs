@@ -11,6 +11,10 @@ namespace TheAccountant.Web.Models.ViewModels
 
         public string? Tag { get; set; }
 
+        public string? CategoryFilter { get; set; }
+
+        public List<string> AvailableCategories { get; set; } = new();
+
         public decimal PostedExpenses => -Transactions
             .Where(t =>
                 !t.IsPending &&

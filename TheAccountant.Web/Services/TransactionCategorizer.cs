@@ -58,10 +58,26 @@
 
             if (ContainsAny(
                 text,
-                "SPARKLIGHT",
                 "ATT*BILL",
                 "ATT*PAYMENT",
-                "MICROSOFT"))
+                "AT&T",
+                "VERIZON",
+                "T-MOBILE"))
+            {
+                return "Phone";
+            }
+
+            if (ContainsAny(
+                text,
+                "SPARKLIGHT",
+                "CENTURYLINK",
+                "QUANTUM FIBER",
+                "TDS"))
+            {
+                return "Internet";
+            }
+
+            if (ContainsAny(text, "MICROSOFT"))
             {
                 return "Utilities";
             }

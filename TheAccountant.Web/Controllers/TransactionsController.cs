@@ -26,7 +26,9 @@ namespace TheAccountant.Web.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> Index(string? tag)
+        public async Task<IActionResult> Index(
+    string? tag,
+    string? categoryFilter)
         {
             var userId = _userManager.GetUserId(User);
 
@@ -39,8 +41,46 @@ namespace TheAccountant.Web.Controllers
                 .AsNoTracking()
                 .Where(t => t.Account.UserId == userId);
 
-            var availableTags = await GetAvailableTagNamesAsync(userId);
+            var availableTags =
+                await GetAvailableTagNamesAsync(userId);
 
+            var existingCategories = await query
+                .Where(t => t.Category != null &&
+                            t.Category.Trim() != "")
+                .Select(t => t.Category!)
+                .Distinct()
+                .ToListAsync();
+
+            var availableCategories = TransactionCategories.All
+                .Concat(existingCategories)
+                .Select(c => c.Trim())
+                .Where(c => !string.Equals(
+                    c, "Uncategorized",
+                    StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(c => c)
+                .ToList();
+
+            // Category filtering
+            categoryFilter = string.IsNullOrWhiteSpace(categoryFilter)
+                ? null
+                : categoryFilter.Trim();
+
+            if (categoryFilter == "Uncategorized")
+            {
+                query = query.Where(t =>
+                    t.Category == null ||
+                    t.Category.Trim() == "" ||
+                    t.Category.Trim() == "Uncategorized");
+            }
+            else if (categoryFilter is not null)
+            {
+                query = query.Where(t =>
+                    t.Category != null &&
+                    t.Category.Trim() == categoryFilter);
+            }
+
+            // Existing tag filtering
             tag = string.IsNullOrWhiteSpace(tag)
                 ? null
                 : TransactionTagNames.NormalizeWhitespace(tag);
@@ -71,7 +111,9 @@ namespace TheAccountant.Web.Controllers
             {
                 Transactions = transactions,
                 AvailableTags = availableTags,
-                Tag = tag
+                Tag = tag,
+                CategoryFilter = categoryFilter,
+                AvailableCategories = availableCategories
             };
 
             return View(model);
@@ -371,8 +413,10 @@ namespace TheAccountant.Web.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> UpdateCategory(
-    int id,
-    string category)
+                int id,
+                string category,
+                string? categoryFilter,
+                string? tag)
         {
             var userId = _userManager.GetUserId(User);
 
@@ -410,15 +454,16 @@ namespace TheAccountant.Web.Controllers
             TempData["Success"] =
                 $"{transaction.Description} categorized as {category}.";
 
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Index),
+                                    new { categoryFilter, tag });
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> UpdateTags(
-    int id,
-    string? tagsText,
-    string? tag)
+                int id,
+                string? tagsText,
+                string? tag)
         {
             var userId = _userManager.GetUserId(User);
 
@@ -453,6 +498,131 @@ namespace TheAccountant.Web.Controllers
             await _context.SaveChangesAsync();
 
             TempData["Success"] = "Transaction tags saved.";
+
+            return RedirectToAction(nameof(Index), new { tag });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AddTagsToSelected(
+    int[]? ids,
+    string? tagsText,
+    string? tag)
+        {
+            var userId = _userManager.GetUserId(User);
+
+            if (userId is null)
+            {
+                return Challenge();
+            }
+
+            IActionResult Fail(string message)
+            {
+                TempData["Error"] = message;
+                return RedirectToAction(nameof(Index), new { tag });
+            }
+
+            if (!ModelState.IsValid)
+            {
+                return Fail("Unable to read the selection. Please try again.");
+            }
+
+            var selectedIds = (ids ?? Array.Empty<int>())
+                .Distinct()
+                .ToArray();
+
+            if (selectedIds.Length == 0)
+            {
+                return Fail("Select at least one transaction.");
+            }
+
+            if (selectedIds.Length > 500)
+            {
+                return Fail("Select no more than 500 transactions at a time.");
+            }
+
+            if (selectedIds.Any(id => id <= 0))
+            {
+                return Fail("The transaction selection is invalid.");
+            }
+
+            if (!TransactionTagNames.TryParse(
+                tagsText,
+                out var names,
+                out var error))
+            {
+                return Fail(error ?? "The tags are invalid.");
+            }
+
+            if (names.Count == 0)
+            {
+                return Fail("Choose or add at least one tag.");
+            }
+
+            var transactions = await _context.Transactions
+                .Include(t => t.Tags)
+                .Where(t =>
+                    t.Account.UserId == userId &&
+                    selectedIds.Contains(t.Id))
+                .ToListAsync();
+
+            if (transactions.Count != selectedIds.Length)
+            {
+                return Fail(
+                    "One or more selected transactions are unavailable. " +
+                    "No changes were saved.");
+            }
+
+            var updates =
+                new List<(Transaction Transaction, List<string> Names)>();
+
+            // Validate every transaction before changing any of them.
+            foreach (var transaction in transactions)
+            {
+                var combinedNames = transaction.Tags
+                    .Select(t => t.Name)
+                    .Concat(names)
+                    .DistinctBy(TransactionTagNames.Normalize)
+                    .ToList();
+
+                if (combinedNames.Count > 10)
+                {
+                    return Fail(
+                        $"Transaction #{transaction.Id} would exceed 10 tags. " +
+                        "No changes were saved. Reduce the tags or adjust " +
+                        "your transaction selection.");
+                }
+
+                updates.Add((transaction, combinedNames));
+            }
+
+            var changedCount = 0;
+
+            foreach (var update in updates)
+            {
+                // Existing names come first, so their spelling is preserved.
+                // An unchanged count means all requested tags already exist.
+                if (update.Names.Count == update.Transaction.Tags.Count)
+                {
+                    continue;
+                }
+
+                TransactionTagNames.Apply(
+                    update.Transaction,
+                    update.Names);
+
+                changedCount++;
+            }
+
+            if (changedCount > 0)
+            {
+                await _context.SaveChangesAsync();
+            }
+
+            TempData["Success"] = changedCount == 0
+                ? "The selected transactions already have these tags."
+                : $"Added tags to {changedCount} of " +
+                  $"{transactions.Count} selected transactions.";
 
             return RedirectToAction(nameof(Index), new { tag });
         }
