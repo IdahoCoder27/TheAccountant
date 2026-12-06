@@ -36,11 +36,13 @@ namespace TheAccountant.Web.Services
 
             var matchingRule = _rules!
                 .Where(r =>
+                    !string.IsNullOrWhiteSpace(r.Pattern) &&
                     normalizedDescription.Contains(
                         Normalize(r.Pattern),
                         StringComparison.Ordinal))
                 .OrderBy(r => r.Priority)
                 .ThenByDescending(r => r.Pattern.Length)
+                .ThenBy(r => r.Id)
                 .FirstOrDefault();
 
             if (matchingRule is not null)
@@ -51,8 +53,7 @@ namespace TheAccountant.Web.Services
             //
             // Fall back to our existing built-in categorizer.
             //
-            return TransactionCategorizer.Categorize(
-                description);
+            return "Uncategorized";
         }
 
         private async Task EnsureRulesLoadedAsync(
@@ -76,7 +77,7 @@ namespace TheAccountant.Web.Services
             _loadedUserId = userId;
         }
 
-        private static string Normalize(
+        internal static string Normalize(
             string value)
         {
             return string.Join(

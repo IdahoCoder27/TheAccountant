@@ -629,6 +629,47 @@
 
                     </select>
 
+                    <hr />
+
+                    <div class="form-check mb-3">
+
+                        <input type="checkbox"
+                               id="bulkRememberRule"
+                               name="rememberRule"
+                               value="true"
+                               class="form-check-input" />
+
+                        <label for="bulkRememberRule"
+                               class="form-check-label">
+                            Remember this categorization rule
+                        </label>
+
+                    </div>
+
+                    <div id="bulkRuleFields" hidden>
+
+                        <label for="bulkRulePattern"
+                               class="form-label">
+                            When transaction description contains
+                        </label>
+
+                        <input type="text"
+                               id="bulkRulePattern"
+                               name="rulePattern"
+                               class="form-control"
+                               maxlength="200"
+                               minlength="3"
+                               placeholder="Enter merchant or description pattern"
+                               disabled />
+
+                        <div class="form-text mt-2">
+                            Future matching transactions can be
+                            categorized automatically using this rule.
+                            Matching is case-insensitive.
+                        </div>
+
+                    </div>
+
                 </div>
 
                 <div class="modal-footer">

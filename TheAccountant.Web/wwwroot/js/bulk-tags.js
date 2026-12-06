@@ -8,20 +8,14 @@
         const countLabel = document.getElementById("bulkSelectionCount");
         const modal = document.getElementById("bulkTagsModal");
         const form = document.getElementById("bulkTagsForm");
-        const categoryOpenButton =
-            document.getElementById("bulkCategoryOpen");
-
-        const categoryModal =
-            document.getElementById("bulkCategoryModal");
-
-        const categoryForm =
-            document.getElementById("bulkCategoryForm");
-
-        const categorySummary =
-            document.getElementById("bulkCategorySummary");
-
-        const categoryIds =
-            document.getElementById("bulkCategoryIds");
+        const categoryOpenButton = document.getElementById("bulkCategoryOpen");
+        const categoryModal = document.getElementById("bulkCategoryModal");
+        const categoryForm = document.getElementById("bulkCategoryForm");
+        const categorySummary = document.getElementById("bulkCategorySummary");
+        const categoryIds = document.getElementById("bulkCategoryIds");
+        const rememberRule = document.getElementById("bulkRememberRule");
+        const ruleFields = document.getElementById("bulkRuleFields");
+        const rulePattern = document.getElementById("bulkRulePattern");
 
         if (!selectAll || !openButton || !clearButton ||
             !countLabel || !modal || !form) {
@@ -35,6 +29,27 @@
         const summary = document.getElementById("bulkTagsSummary");
         const error = document.getElementById("bulkTagsError");
         const maximumSelection = 500;
+
+        function refreshRuleFields() {
+
+            const enabled = rememberRule.checked;
+
+            ruleFields.hidden = !enabled;
+            rulePattern.disabled = !enabled;
+            rulePattern.required = enabled;
+
+            const submitButton =
+                categoryForm.querySelector(
+                    'button[type="submit"]');
+
+            submitButton.textContent = enabled
+                ? "Apply Category & Save Rule"
+                : "Apply Category";
+        }
+
+        rememberRule.addEventListener(
+            "change",
+            refreshRuleFields);
 
         function selectedCount() {
             return checkboxes.filter(checkbox => checkbox.checked).length;
@@ -159,6 +174,20 @@
                 categorySummary.textContent =
                     `Assign a category to ${count} selected ` +
                     `transaction${count === 1 ? "" : "s"}.`;
+
+                const currentSearch =
+                    categoryForm.querySelector(
+                        'input[name="search"]').value.trim();
+
+                rememberRule.checked = false;
+
+                rulePattern.value =
+                    currentSearch.length <= 200
+                        ? currentSearch
+                        : "";
+
+                refreshRuleFields();
+
             });
 
         categoryForm.addEventListener("submit", event => {
