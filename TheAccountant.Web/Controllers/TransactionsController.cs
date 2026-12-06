@@ -8,6 +8,7 @@ using TheAccountant.Web.Models;
 using TheAccountant.Web.Models.Enums;
 using TheAccountant.Web.Models.ViewModels;
 using TheAccountant.Web.Services;
+using TheAccountant.Interfaces;
 
 namespace TheAccountant.Web.Controllers
 {
@@ -16,19 +17,23 @@ namespace TheAccountant.Web.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
+        private readonly ICategoryService _categoryService;
 
         public TransactionsController(
             ApplicationDbContext context,
-            UserManager<ApplicationUser> userManager)
+            UserManager<ApplicationUser> userManager,
+            ICategoryService categoryService)
         {
             _context = context;
             _userManager = userManager;
+            _categoryService = categoryService;
         }
 
         [HttpGet]
         public async Task<IActionResult> Index(
-    string? tag,
-    string? categoryFilter)
+            string? tag,
+            string? categoryFilter,
+            string? search)
         {
             var userId = _userManager.GetUserId(User);
 
@@ -100,6 +105,19 @@ namespace TheAccountant.Web.Controllers
                         transactionTag.NormalizedName == normalizedTag));
             }
 
+            // Description and merchant filtering
+            search = string.IsNullOrWhiteSpace(search)
+                ? null
+                : search.Trim();
+
+            if (search is not null)
+            {
+                query = query.Where(t =>
+                    t.Description.Contains(search) ||
+                    (t.Merchant != null &&
+                     t.Merchant.Contains(search)));
+            }
+
             var transactions = await query
                 .Include(t => t.Account)
                 .Include(t => t.Tags)
@@ -113,7 +131,8 @@ namespace TheAccountant.Web.Controllers
                 AvailableTags = availableTags,
                 Tag = tag,
                 CategoryFilter = categoryFilter,
-                AvailableCategories = availableCategories
+                AvailableCategories = availableCategories,
+                Search = search
             };
 
             return View(model);
@@ -416,7 +435,8 @@ namespace TheAccountant.Web.Controllers
                 int id,
                 string category,
                 string? categoryFilter,
-                string? tag)
+                string? tag,
+                string? search)
         {
             var userId = _userManager.GetUserId(User);
 
@@ -433,7 +453,8 @@ namespace TheAccountant.Web.Controllers
                 TempData["Error"] =
                     "Select a valid category.";
 
-                return RedirectToAction(nameof(Index));
+                return RedirectToAction(nameof(Index),
+                                        new { categoryFilter, tag, search });
             }
 
             var transaction = await _context.Transactions
@@ -455,7 +476,7 @@ namespace TheAccountant.Web.Controllers
                 $"{transaction.Description} categorized as {category}.";
 
             return RedirectToAction(nameof(Index),
-                                    new { categoryFilter, tag });
+                                    new { categoryFilter, tag, search });
         }
 
         [HttpPost]
@@ -625,6 +646,157 @@ namespace TheAccountant.Web.Controllers
                   $"{transactions.Count} selected transactions.";
 
             return RedirectToAction(nameof(Index), new { tag });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateSelectedCategories(
+            int[]? ids,
+            string? category,
+            string? categoryFilter,
+            string? tag,
+            string? search)
+        {
+            var userId = _userManager.GetUserId(User);
+
+            if (userId is null)
+            {
+                return Challenge();
+            }
+
+            IActionResult Fail(string message)
+            {
+                TempData["Error"] = message;
+
+                return RedirectToAction(
+                    nameof(Index),
+                    new { categoryFilter, tag, search });
+            }
+
+            if (!ModelState.IsValid)
+            {
+                return Fail("Invalid transaction selection.");
+            }
+
+            var selectedIds = (ids ?? Array.Empty<int>())
+                .Distinct()
+                .ToArray();
+
+            if (selectedIds.Length == 0)
+            {
+                return Fail("Select at least one transaction.");
+            }
+
+            if (selectedIds.Length > 500)
+            {
+                return Fail("Select no more than 500 transactions.");
+            }
+
+            if (selectedIds.Any(id => id <= 0))
+            {
+                return Fail("Invalid transaction selection.");
+            }
+
+            var validCategory = TransactionCategories.All
+                .FirstOrDefault(c => string.Equals(
+                    c,
+                    category,
+                    StringComparison.OrdinalIgnoreCase));
+
+            if (validCategory is null)
+            {
+                return Fail("Select a valid category.");
+            }
+
+            var transactions = await _context.Transactions
+                .Where(t =>
+                    t.Account.UserId == userId &&
+                    selectedIds.Contains(t.Id))
+                .ToListAsync();
+
+            if (transactions.Count != selectedIds.Length)
+            {
+                return Fail(
+                    "One or more transactions are unavailable. " +
+                    "No changes were saved.");
+            }
+
+            foreach (var transaction in transactions)
+            {
+                transaction.Category = validCategory;
+            }
+
+            await _context.SaveChangesAsync();
+
+            TempData["Success"] =
+                $"{transactions.Count} transactions categorized " +
+                $"as {validCategory}.";
+
+            return RedirectToAction(
+                nameof(Index),
+                new { categoryFilter, tag });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AutoCategorize()
+        {
+            var userId = _userManager.GetUserId(User);
+
+            if (userId is null)
+            {
+                return Challenge();
+            }
+
+            var transactions = await _context.Transactions
+                .Where(t =>
+                    t.Account.UserId == userId &&
+                    (t.Category == null ||
+                     t.Category.Trim() == "" ||
+                     t.Category.Trim() == "Uncategorized"))
+                .ToListAsync();
+
+            var validCategories = TransactionCategories.All
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var categorizedCount = 0;
+
+            foreach (var transaction in transactions)
+            {
+                var category = await _categoryService.CategorizeAsync(
+                    userId,
+                    transaction.Description);
+
+                if (string.IsNullOrWhiteSpace(category) ||
+                    string.Equals(
+                        category,
+                        "Uncategorized",
+                        StringComparison.OrdinalIgnoreCase) ||
+                    !validCategories.Contains(category))
+                {
+                    continue;
+                }
+
+                transaction.Category = category;
+
+                categorizedCount++;
+            }
+
+            if (categorizedCount > 0)
+            {
+                await _context.SaveChangesAsync();
+            }
+
+            var remainingCount =
+                transactions.Count - categorizedCount;
+
+            TempData["Success"] =
+                $"Automatically categorized {categorizedCount:N0} " +
+                $"transactions. {remainingCount:N0} remain uncategorized.";
+
+            return RedirectToAction(
+                nameof(Index),
+                new { categoryFilter = "Uncategorized" });
         }
     }
 }

@@ -6,6 +6,73 @@
         {
             var text = Normalize(description);
 
+            // Fuel
+            if (ContainsAny(
+                text,
+                "FRED M FUEL"))
+            {
+                return "Fuel";
+            }
+
+            // Dining
+            if (ContainsAny(
+                text,
+                "MCDONALD",
+                "LA CREME FROZEN",
+                "PANDA EXPRESS",
+                "DUTCH BROS",
+                "CAFE RIO",
+                "DAVES HOT CHICKEN",
+                "MILONGUITAS"))
+            {
+                return "Dining";
+            }
+
+            // Personal Care
+            if (ContainsAny(
+                text,
+                "COSTCUTTERS"))
+            {
+                return "Personal Care";
+            }
+
+            // Groceries
+            if (ContainsAny(
+                text,
+                "ALBERTSON",
+                "BILLA DANKT"))
+            {
+                return "Groceries";
+            }
+
+            // Shopping
+            if (ContainsAny(
+                text,
+                "NORDSTROM RACK",
+                "MACY'S",
+                "ROSS STORES",
+                "DSW",
+                "PASST SCHUHE"))
+            {
+                return "Shopping";
+            }
+
+            // Entertainment
+            if (ContainsAny(
+                text,
+                "PRIME VIDEO"))
+            {
+                return "Entertainment";
+            }
+
+            // Healthcare
+            if (ContainsAny(
+                text,
+                "EMPATICA"))
+            {
+                return "Healthcare";
+            }
+
             if (ContainsAny(
                 text,
                 "ALBERTSONS",

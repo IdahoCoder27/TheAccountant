@@ -10,6 +10,7 @@
             "Groceries",
             "Dining",
             "Fuel",
+            "RV",
             "Shopping",
             "Healthcare",
             "Insurance",
@@ -30,6 +31,7 @@
             "Hosting",
             "Taxes",
             "Bank Fees",
+            "Overdraft Protection",
             "Other"
         ];
     }
