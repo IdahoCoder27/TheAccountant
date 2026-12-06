@@ -36,6 +36,7 @@ namespace TheAccountant.Web.Services
 
             var matchingRule = _rules!
                 .Where(r =>
+                    !string.IsNullOrWhiteSpace(r.Pattern) &&
                     normalizedDescription.Contains(
                         Normalize(r.Pattern),
                         StringComparison.Ordinal))
@@ -76,7 +77,7 @@ namespace TheAccountant.Web.Services
             _loadedUserId = userId;
         }
 
-        private static string Normalize(
+        internal static string Normalize(
             string value)
         {
             return string.Join(

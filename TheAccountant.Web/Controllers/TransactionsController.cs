@@ -655,7 +655,9 @@ namespace TheAccountant.Web.Controllers
             string? category,
             string? categoryFilter,
             string? tag,
-            string? search)
+            string? search,
+            bool rememberRule,
+            string? rulePattern)
         {
             var userId = _userManager.GetUserId(User);
 
@@ -721,6 +723,85 @@ namespace TheAccountant.Web.Controllers
                     "No changes were saved.");
             }
 
+            var ruleMessage = string.Empty;
+
+            if (rememberRule)
+            {
+                var pattern = CategoryService.Normalize(
+                    rulePattern ?? string.Empty);
+
+                if (pattern.Length < 3 || pattern.Length > 200)
+                {
+                    return Fail(
+                        "Rule patterns must contain between " +
+                        "3 and 200 characters.");
+                }
+
+                // Ensure the pattern actually matches every
+                // selected transaction's description.
+                var allMatch = transactions.All(t =>
+                    CategoryService.Normalize(t.Description)
+                        .Contains(pattern, StringComparison.Ordinal));
+
+                if (!allMatch)
+                {
+                    return Fail(
+                        "The rule pattern must match the description " +
+                        "of every selected transaction.");
+                }
+
+                // Check for existing rules using the same
+                // normalized pattern.
+                var existingRules = await _context.CategoryRules
+                    .Where(r => r.UserId == userId)
+                    .ToListAsync();
+
+                var matchingRules = existingRules
+                    .Where(r => CategoryService.Normalize(r.Pattern)
+                        == pattern)
+                    .ToList();
+
+                if (matchingRules.Count > 1)
+                {
+                    return Fail(
+                        "Multiple rules already exist for this pattern. " +
+                        "No changes were saved.");
+                }
+
+                var existingRule = matchingRules.SingleOrDefault();
+
+                if (existingRule is not null)
+                {
+                    if (!string.Equals(
+                        existingRule.Category,
+                        validCategory,
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        return Fail(
+                            $"A rule for '{pattern}' already exists " +
+                            $"with category '{existingRule.Category}'.");
+                    }
+
+                    existingRule.IsActive = true;
+
+                    ruleMessage = " Existing rule retained and enabled.";
+                }
+                else
+                {
+                    _context.CategoryRules.Add(new CategoryRule
+                    {
+                        UserId = userId,
+                        Pattern = pattern,
+                        Category = validCategory,
+                        Priority = 100,
+                        IsActive = true,
+                        CreatedUtc = DateTime.UtcNow
+                    });
+
+                    ruleMessage = $" Rule saved for '{pattern}'.";
+                }
+            }
+
             foreach (var transaction in transactions)
             {
                 transaction.Category = validCategory;
@@ -730,7 +811,8 @@ namespace TheAccountant.Web.Controllers
 
             TempData["Success"] =
                 $"{transactions.Count} transactions categorized " +
-                $"as {validCategory}.";
+                $"as {validCategory}." +
+                ruleMessage;
 
             return RedirectToAction(
                 nameof(Index),

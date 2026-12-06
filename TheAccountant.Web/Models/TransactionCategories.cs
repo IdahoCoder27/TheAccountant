@@ -11,6 +11,7 @@
             "Dining",
             "Fuel",
             "RV",
+            "Gaming",
             "Shopping",
             "Healthcare",
             "Insurance",
