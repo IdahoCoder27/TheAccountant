@@ -24,8 +24,9 @@ namespace TheAccountant.Web.Models
 
         public decimal Amount { get; set; }
 
-        [StringLength(100)]
-        public string? Category { get; set; }
+        public int? CategoryId { get; set; }
+
+        public Category? CategoryDefinition { get; set; }
 
         public bool IsPending { get; set; }
 
@@ -47,5 +48,8 @@ namespace TheAccountant.Web.Models
         public ImportBatch? ImportBatch { get; set; }
 
         public List<TransactionTag> Tags { get; set; } = new();
+
+        public List<TransactionImportHash> ImportHashes
+        { get; set; } = new();
     }
 }

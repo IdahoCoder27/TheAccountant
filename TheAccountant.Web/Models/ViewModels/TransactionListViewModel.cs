@@ -17,6 +17,8 @@ namespace TheAccountant.Web.Models.ViewModels
 
         public string? Search { get; set; }
 
+        public List<string> AssignableCategories { get; set; } = new();
+
         public decimal PostedExpenses => -Transactions
             .Where(t =>
                 !t.IsPending &&

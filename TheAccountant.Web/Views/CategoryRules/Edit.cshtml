@@ -64,11 +64,11 @@
                         Select a category
                     </option>
 
-                    @foreach (var category in
-                                        TransactionCategories.All.OrderBy(c => c))
+                    @foreach (var category in (IEnumerable<Category>)ViewBag.AvailableCategories)
                     {
-                        <option value="@category">
-                            @category
+                        <option value="@category.Name">
+                            @category.Name
+                            @(!category.IsActive ? "(Inactive)" : "")
                         </option>
                     }
 

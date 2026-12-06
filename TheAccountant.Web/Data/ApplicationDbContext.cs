@@ -19,9 +19,9 @@ namespace TheAccountant.Web.Data
         public DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();
         public DbSet<ImportRow> ImportRows => Set<ImportRow>();
         public DbSet<CategoryRule> CategoryRules => Set<CategoryRule>();
-        public DbSet<TransactionTag> TransactionTags =>
-    Set<TransactionTag>();
-
+        public DbSet<TransactionTag> TransactionTags => Set<TransactionTag>();
+        public DbSet<Category> Categories => Set<Category>();
+        public DbSet<TransactionImportHash> TransactionImportHashes => Set<TransactionImportHash>();
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -107,6 +107,42 @@ namespace TheAccountant.Web.Data
                 .WithMany(t => t.Tags)
                 .HasForeignKey(t => t.TransactionId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<Category>()
+                .HasOne(c => c.User)
+                .WithMany()
+                .HasForeignKey(c => c.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<Category>()
+                .HasIndex(c => new
+                {
+                    c.UserId,
+                    c.Name
+                })
+                .IsUnique();
+
+            builder.Entity<Transaction>()
+                .HasOne(t => t.CategoryDefinition)
+                .WithMany()
+                .HasForeignKey(t => t.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<CategoryRule>()
+                .HasOne(r => r.CategoryDefinition)
+                .WithMany()
+                .HasForeignKey(r => r.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+            builder.Entity<TransactionImportHash>()
+                .HasOne(h => h.Transaction)
+                .WithMany(t => t.ImportHashes)
+                .HasForeignKey(h => h.TransactionId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<TransactionImportHash>()
+                .HasIndex(h => h.Hash)
+                .IsUnique();
+
         }
     }
 }

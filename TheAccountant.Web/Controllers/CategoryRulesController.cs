@@ -35,6 +35,7 @@ namespace TheAccountant.Web.Controllers
 
             var query = _context.CategoryRules
                 .AsNoTracking()
+                .Include(r => r.CategoryDefinition)
                 .Where(r => r.UserId == userId);
 
             if (!string.IsNullOrWhiteSpace(search))
@@ -43,7 +44,8 @@ namespace TheAccountant.Web.Controllers
 
                 query = query.Where(r =>
                     r.Pattern.Contains(search) ||
-                    r.Category.Contains(search));
+                    (r.CategoryDefinition != null &&
+                     r.CategoryDefinition.Name.Contains(search)));
             }
 
             ViewData["Search"] = search;
@@ -71,11 +73,14 @@ namespace TheAccountant.Web.Controllers
             // No ID means we are creating a new rule.
             if (id is null || id == 0)
             {
+                await PopulateCategoriesAsync(userId);
+
                 return View(new CategoryRuleViewModel());
             }
 
             var rule = await _context.CategoryRules
                 .AsNoTracking()
+                .Include(r => r.CategoryDefinition)
                 .FirstOrDefaultAsync(r =>
                     r.Id == id &&
                     r.UserId == userId);
@@ -89,10 +94,11 @@ namespace TheAccountant.Web.Controllers
             {
                 Id = rule.Id,
                 Pattern = rule.Pattern,
-                Category = rule.Category,
+                Category = rule.CategoryDefinition?.Name ?? string.Empty,
                 Priority = rule.Priority,
                 IsActive = rule.IsActive
             };
+            await PopulateCategoriesAsync(userId, model.Category);
 
             return View(model);
         }
@@ -117,6 +123,10 @@ namespace TheAccountant.Web.Controllers
 
             if (!ModelState.IsValid)
             {
+                await PopulateCategoriesAsync(
+                    userId,
+                    model.Category);
+
                 return View(model);
             }
 
@@ -131,11 +141,30 @@ namespace TheAccountant.Web.Controllers
                     "Enter a pattern between 3 and 200 characters.");
             }
 
-            var validCategory = TransactionCategories.All
-                .FirstOrDefault(c => string.Equals(
-                    c,
-                    model.Category,
-                    StringComparison.OrdinalIgnoreCase));
+            int? existingCategoryId = null;
+
+            if (model.Id > 0)
+            {
+                var currentRule = await _context.CategoryRules
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(r =>
+                        r.Id == model.Id &&
+                        r.UserId == userId);
+
+                if (currentRule is null)
+                {
+                    return NotFound();
+                }
+
+                existingCategoryId = currentRule.CategoryId;
+            }
+
+            var validCategory = await _context.Categories
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c =>
+                    c.UserId == userId &&
+                    c.Name == model.Category &&
+                    (c.IsActive || c.Id == existingCategoryId));
 
             if (validCategory is null)
             {
@@ -163,6 +192,10 @@ namespace TheAccountant.Web.Controllers
 
             if (!ModelState.IsValid)
             {
+                await PopulateCategoriesAsync(
+                    userId,
+                    model.Category);
+
                 return View(model);
             }
 
@@ -194,7 +227,7 @@ namespace TheAccountant.Web.Controllers
             }
 
             rule.Pattern = pattern;
-            rule.Category = validCategory!;
+            rule.CategoryId = validCategory!.Id;
             rule.Priority = model.Priority;
             rule.IsActive = model.IsActive;
 
@@ -243,6 +276,20 @@ namespace TheAccountant.Web.Controllers
                 : $"Rule '{rule.Pattern}' disabled.";
 
             return RedirectToAction(nameof(Index));
+        }
+
+        private async Task PopulateCategoriesAsync(
+    string userId,
+    string? currentCategory = null)
+        {
+            ViewBag.AvailableCategories = await _context.Categories
+                .AsNoTracking()
+                .Where(c =>
+                    c.UserId == userId &&
+                    (c.IsActive || c.Name == currentCategory))
+                .OrderBy(c => c.SortOrder)
+                .ThenBy(c => c.Name)
+                .ToListAsync();
         }
     }
 }

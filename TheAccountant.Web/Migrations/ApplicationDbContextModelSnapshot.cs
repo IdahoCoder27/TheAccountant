@@ -273,6 +273,40 @@ namespace TheAccountant.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("TheAccountant.Web.Models.Category", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("Categories");
+                });
+
             modelBuilder.Entity("TheAccountant.Web.Models.CategoryRule", b =>
                 {
                     b.Property<int>("Id")
@@ -281,10 +315,8 @@ namespace TheAccountant.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("Category")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("datetime2");
@@ -305,6 +337,8 @@ namespace TheAccountant.Migrations
                         .HasColumnType("nvarchar(450)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
 
                     b.HasIndex("UserId", "Pattern");
 
@@ -463,9 +497,8 @@ namespace TheAccountant.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
-                    b.Property<string>("Category")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
+                    b.Property<int?>("CategoryId")
+                        .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("datetime2");
@@ -505,9 +538,40 @@ namespace TheAccountant.Migrations
 
                     b.HasIndex("AccountId");
 
+                    b.HasIndex("CategoryId");
+
                     b.HasIndex("ImportBatchId");
 
                     b.ToTable("Transactions");
+                });
+
+            modelBuilder.Entity("TheAccountant.Web.Models.TransactionImportHash", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("TransactionId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Hash")
+                        .IsUnique();
+
+                    b.HasIndex("TransactionId");
+
+                    b.ToTable("TransactionImportHashes");
                 });
 
             modelBuilder.Entity("TheAccountant.Web.Models.TransactionTag", b =>
@@ -601,13 +665,32 @@ namespace TheAccountant.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("TheAccountant.Web.Models.Category", b =>
+                {
+                    b.HasOne("TheAccountant.Web.Models.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("TheAccountant.Web.Models.CategoryRule", b =>
                 {
+                    b.HasOne("TheAccountant.Web.Models.Category", "CategoryDefinition")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("TheAccountant.Web.Models.ApplicationUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("CategoryDefinition");
 
                     b.Navigation("User");
                 });
@@ -650,6 +733,11 @@ namespace TheAccountant.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("TheAccountant.Web.Models.Category", "CategoryDefinition")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("TheAccountant.Web.Models.ImportBatch", "ImportBatch")
                         .WithMany()
                         .HasForeignKey("ImportBatchId")
@@ -657,7 +745,20 @@ namespace TheAccountant.Migrations
 
                     b.Navigation("Account");
 
+                    b.Navigation("CategoryDefinition");
+
                     b.Navigation("ImportBatch");
+                });
+
+            modelBuilder.Entity("TheAccountant.Web.Models.TransactionImportHash", b =>
+                {
+                    b.HasOne("TheAccountant.Web.Models.Transaction", "Transaction")
+                        .WithMany("ImportHashes")
+                        .HasForeignKey("TransactionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Transaction");
                 });
 
             modelBuilder.Entity("TheAccountant.Web.Models.TransactionTag", b =>
@@ -688,6 +789,8 @@ namespace TheAccountant.Migrations
 
             modelBuilder.Entity("TheAccountant.Web.Models.Transaction", b =>
                 {
+                    b.Navigation("ImportHashes");
+
                     b.Navigation("Tags");
                 });
 #pragma warning restore 612, 618

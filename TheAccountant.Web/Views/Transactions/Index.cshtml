@@ -230,6 +230,16 @@
             </button>
 
             <button type="button"
+                    id="bulkReconcileOpen"
+                    data-url="@Url.Action("Reconcile", "Transactions")"
+                    class="btn btn-account-primary"
+                    disabled>
+
+                Reconcile Transactions
+
+            </button>
+
+            <button type="button"
                     id="bulkSelectionClear"
                     class="btn btn-outline-secondary"
                     disabled>
@@ -338,8 +348,7 @@
                                 </td>
 
                                 <td>
-                                    @if (string.IsNullOrWhiteSpace(transaction.Category) ||
-                                                                transaction.Category == "Uncategorized")
+                                    @if (transaction.CategoryId == null)
                                     {
                                         <button type="button"
                                                 class="btn btn-sm btn-outline-warning"
@@ -358,8 +367,8 @@
                                                 data-bs-target="#categoryModal"
                                                 data-transaction-id="@transaction.Id"
                                                 data-transaction-description="@transaction.Description"
-                                                data-current-category="@transaction.Category">
-                                            @transaction.Category
+                                                data-current-category="@transaction.CategoryDefinition?.Name">
+                                            @transaction.CategoryDefinition?.Name
                                         </button>
                                     }
                                 </td>
@@ -505,7 +514,7 @@
                                 Select a category
                             </option>
 
-                            @foreach (var category in TransactionCategories.All)
+                            @foreach (var category in Model.AssignableCategories)
                             {
                                 <option value="@category">
                                     @category
@@ -620,7 +629,7 @@
                             Select a category
                         </option>
 
-                        @foreach (var category in TransactionCategories.All)
+                        @foreach (var category in Model.AssignableCategories)
                         {
                             <option value="@category">
                                 @category

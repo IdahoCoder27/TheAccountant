@@ -1,0 +1,158 @@
+﻿@model IEnumerable<TheAccountant.Web.Models.ViewModels.CategoryListItemViewModel>
+
+@{
+    ViewData["Title"] = "Categories";
+}
+
+<div class="transactions-page">
+
+    <div class="transactions-toolbar">
+
+        <div>
+            <h2 class="section-title">Categories</h2>
+
+            <p class="section-subtitle">
+                Manage your transaction categories.
+            </p>
+        </div>
+
+        <a asp-action="Edit"
+           asp-route-id="0"
+           class="btn btn-account-primary">
+            + Add Category
+        </a>
+
+    </div>
+
+    @if (TempData["Success"] is string success)
+    {
+        <div class="alert alert-success" role="status">
+            @success
+        </div>
+    }
+
+    <form asp-action="Index"
+          method="get"
+          class="glass-card p-3 mb-3 d-flex gap-2">
+
+        <input type="search"
+               name="search"
+               value="@ViewData["Search"]"
+               class="form-control"
+               placeholder="Search categories" />
+
+        <button type="submit"
+                class="btn btn-account-primary">
+            Search
+        </button>
+
+        <a asp-action="Index"
+           class="btn btn-outline-secondary">
+            Clear
+        </a>
+
+    </form>
+
+    <div class="glass-card p-3 mb-3">
+
+        <strong>@Model.Count()</strong> categories displayed.
+
+        <span class="ms-3">
+            @Model.Count(c => c.IsActive) active
+        </span>
+
+        <span class="ms-3">
+            @Model.Count(c => !c.IsActive) inactive
+        </span>
+
+    </div>
+
+    <div class="transaction-table-card glass-card">
+
+        <div class="transaction-table-wrapper">
+
+            <table class="transaction-table">
+
+                <thead>
+                    <tr>
+                        <th>Category</th>
+                        <th>Transactions</th>
+                        <th>Rules</th>
+                        <th>Sort Order</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    @foreach (var category in Model)
+                    {
+                        <tr>
+
+                            <td>
+                                <strong>@category.Name</strong>
+                            </td>
+
+                            <td>
+                                <a asp-controller="Transactions"
+                                   asp-action="Index"
+                                   asp-route-categoryFilter="@category.Name">
+
+                                    @category.TransactionCount.ToString("N0")
+
+                                </a>
+                            </td>
+
+                            <td>
+                                @category.RuleCount.ToString("N0")
+                            </td>
+
+                            <td>@category.SortOrder</td>
+
+                            <td>
+                                <span class="badge @(category.IsActive
+                                                                          ? "bg-success"
+                                                                          : "bg-secondary")">
+
+                                    @(category.IsActive
+                                                                    ? "Active"
+                                                                    : "Inactive")
+
+                            </span>
+                        </td>
+
+                            <td>
+                                <a asp-action="Edit"
+                                   asp-route-id="@category.Id"
+                                   class="btn btn-sm btn-outline-secondary">
+
+                                    Edit
+
+                                </a>
+                            </td>
+
+                        </tr>
+                                        }
+
+                    @if (!Model.Any())
+                    {
+                        <tr>
+                            <td colspan="6"
+                                class="text-center p-4">
+
+                                No matching categories.
+
+                            </td>
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+</div>

@@ -16,6 +16,7 @@
         const rememberRule = document.getElementById("bulkRememberRule");
         const ruleFields = document.getElementById("bulkRuleFields");
         const rulePattern = document.getElementById("bulkRulePattern");
+        const reconcileButton = document.getElementById("bulkReconcileOpen");
 
         if (!selectAll || !openButton || !clearButton ||
             !countLabel || !modal || !form) {
@@ -84,6 +85,8 @@
                 count > maximumSelection;
 
             clearButton.disabled = count === 0;
+
+            reconcileButton.disabled = count !== 2;
         }
 
         selectAll.addEventListener("change", () => {
@@ -215,6 +218,46 @@
 
                 categoryIds.appendChild(input);
             }
+        });
+
+        reconcileButton.addEventListener("click", () => {
+
+            const selected = checkboxes.filter(
+                checkbox => checkbox.checked);
+
+            if (selected.length !== 2) {
+                return;
+            }
+
+            const url = new URL(
+                reconcileButton.dataset.url,
+                window.location.origin);
+
+            for (const checkbox of selected) {
+                url.searchParams.append("ids", checkbox.value);
+            }
+
+            window.location.assign(url.toString());
+        });
+
+        reconcileButton.addEventListener("click", () => {
+
+            const selected = checkboxes.filter(
+                checkbox => checkbox.checked);
+
+            if (selected.length !== 2) {
+                return;
+            }
+
+            const url = new URL(
+                reconcileButton.dataset.url,
+                window.location.origin);
+
+            for (const checkbox of selected) {
+                url.searchParams.append("ids", checkbox.value);
+            }
+
+            window.location.assign(url.toString());
         });
 
         window.addEventListener("pageshow", refreshSelection);

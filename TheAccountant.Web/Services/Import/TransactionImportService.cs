@@ -61,8 +61,7 @@ namespace TheAccountant.Web.Services.Import
                     $"{account.InstitutionName} files of this type.");
             }
 
-            var fileAccountLastFour =
-    parser.GetAccountLastFour(fileName);
+            var fileAccountLastFour = parser.GetAccountLastFour(fileName);
 
             if (!string.IsNullOrWhiteSpace(fileAccountLastFour) &&
                 !string.IsNullOrWhiteSpace(account.LastFour) &&
@@ -86,12 +85,11 @@ namespace TheAccountant.Web.Services.Import
             }
 
             var existingHashes = (
-                await _context.Transactions
+                await _context.TransactionImportHashes
                     .AsNoTracking()
-                    .Where(t =>
-                        t.AccountId == accountId &&
-                        t.ImportHash != null)
-                    .Select(t => t.ImportHash!)
+                    .Where(h =>
+                        h.Transaction.AccountId == accountId)
+                    .Select(h => h.Hash)
                     .ToListAsync())
                 .ToHashSet(StringComparer.Ordinal);
 
@@ -263,14 +261,14 @@ namespace TheAccountant.Web.Services.Import
                 .Select(r => r.ImportHash!)
                 .ToList();
 
-            var existingHashes = await _context.Transactions
-                .AsNoTracking()
-                .Where(t =>
-                    t.AccountId == batch.AccountId &&
-                    t.ImportHash != null &&
-                    candidateHashes.Contains(t.ImportHash))
-                .Select(t => t.ImportHash!)
-                .ToListAsync();
+            var existingHashes =
+                await _context.TransactionImportHashes
+                    .AsNoTracking()
+                    .Where(h =>
+                        h.Transaction.AccountId == batch.AccountId &&
+                        candidateHashes.Contains(h.Hash))
+                    .Select(h => h.Hash)
+                    .ToListAsync();
 
             var existingHashSet = existingHashes
                 .ToHashSet(StringComparer.Ordinal);
@@ -294,6 +292,11 @@ namespace TheAccountant.Web.Services.Import
                     t.IsPending &&
                     t.Date >= earliestDate &&
                     t.Date <= latestDate)
+                .ToListAsync();
+
+            var categories = await _context.Categories
+                .AsNoTracking()
+                .Where(c => c.UserId == userId)
                 .ToListAsync();
 
             var processedCount = 0;
@@ -333,17 +336,41 @@ namespace TheAccountant.Web.Services.Import
                         pendingMatch.Amount =
                             row.Amount!.Value;
 
-                        pendingMatch.Category =
-                            !string.IsNullOrWhiteSpace(row.Category)
-                                ? row.Category
-                                : await _categoryService.CategorizeAsync(
-                                    userId,
-                                    row.Description);
+                        Category? pendingCategory;
+
+                        if (pendingMatch.CategoryId.HasValue)
+                        {
+                            pendingCategory = categories.FirstOrDefault(c =>
+                                c.Id == pendingMatch.CategoryId.Value);
+
+                            if (pendingCategory is null)
+                            {
+                                throw new InvalidOperationException(
+                                    "The pending transaction has an invalid category.");
+                            }
+                        }
+                        else
+                        {
+                            pendingCategory = await ResolveCategoryAsync(
+                                userId,
+                                row,
+                                categories);
+                        }
+
+                        pendingMatch.CategoryId = pendingCategory?.Id;
 
                         pendingMatch.IsPending = false;
 
-                        pendingMatch.ImportHash =
-                            row.ImportHash;
+                        // Preserve the new posted hash alongside
+                        // the existing pending hash.
+                        pendingMatch.ImportHashes.Add(
+                            new TransactionImportHash
+                            {
+                                Hash = row.ImportHash!,
+                                CreatedUtc = DateTime.UtcNow
+                            });
+
+                        pendingMatch.ImportHash = row.ImportHash;
 
                         //
                         // The transaction was originally imported
@@ -365,12 +392,10 @@ namespace TheAccountant.Web.Services.Import
                     }
                 }
 
-                var category =
-                    !string.IsNullOrWhiteSpace(row.Category)
-                        ? row.Category
-                        : await _categoryService.CategorizeAsync(
-                            userId,
-                            row.Description);
+                var category = await ResolveCategoryAsync(
+                    userId,
+                    row,
+                    categories);
 
 
                 //
@@ -379,37 +404,25 @@ namespace TheAccountant.Web.Services.Import
                 var transaction = new Transaction
                 {
                     AccountId = batch.AccountId,
-
                     Date = row.Date!.Value,
-
-                    Description =
-                        row.Description,
-
-                    Merchant =
-                        row.Merchant,
-
-                    Amount =
-                        row.Amount!.Value,
-
-                    Category = category,
-
-                    IsPending =
-                        row.IsPending,
-
+                    Description = row.Description,
+                    Merchant = row.Merchant,
+                    Amount = row.Amount!.Value,
+                    CategoryId = category?.Id,
+                    IsPending = row.IsPending,
                     IsRecurring = false,
-
-                    Source =
-                        TransactionSource.FileImport,
-
-                    ImportHash =
-                        row.ImportHash,
-
-                    ImportBatchId =
-                        batch.Id,
-
-                    CreatedUtc =
-                        DateTime.UtcNow
+                    Source = TransactionSource.FileImport,
+                    ImportHash = row.ImportHash,
+                    ImportBatchId = batch.Id,
+                    CreatedUtc = DateTime.UtcNow
                 };
+
+                transaction.ImportHashes.Add(
+                    new TransactionImportHash
+                    {
+                        Hash = row.ImportHash!,
+                        CreatedUtc = DateTime.UtcNow
+                    });
 
                 _context.Transactions.Add(
                     transaction);
@@ -494,37 +507,55 @@ namespace TheAccountant.Web.Services.Import
                 return string.Empty;
             }
 
-            var value =
-                description.ToUpperInvariant();
+            var value = description.ToUpperInvariant();
 
-            //
-            // Chase commonly prefixes pending transactions
-            // differently from their final posted descriptions.
-            //
+            // Remove the apparent card suffix from Chase POS
+            // debit descriptions when preceded by a state code.
+            if (Regex.IsMatch(value, @"^\s*POS\s+DEBIT\b"))
+            {
+                value = Regex.Replace(
+                    value,
+                    @"(\b[A-Z]{2})\s+\d{4}\s*$",
+                    "$1");
+            }
+
+            // Normalize Amazon Marketplace description variations.
+            value = Regex.Replace(
+                value,
+                @"\bAMAZON\s+MKTPL(?:ACE)?(?:\s*\*[A-Z0-9]+|\s+PMTS)?\b",
+                "AMAZON MARKETPLACE");
+
+            // Normalize Amazon.com order references.
+            value = Regex.Replace(
+                value,
+                @"\bAMAZON\.COM(?:\*[A-Z0-9]+)?\b",
+                "AMAZON.COM");
+
+            // Normalize truncated Amazon billing URLs.
+            value = Regex.Replace(
+                value,
+                @"\bAMZN\.COM/BIL{1,2}\b",
+                "AMZN.COM/BILL");
+
+            // Remove common transaction prefixes.
             value = Regex.Replace(
                 value,
                 @"\b(POS|DEBIT|CARD|PURCHASE|PENDING|RECURRING)\b",
                 " ");
 
-            //
-            // Remove embedded transaction dates such as 09/04.
-            //
+            // Remove embedded transaction dates.
             value = Regex.Replace(
                 value,
                 @"\b\d{1,2}/\d{1,2}\b",
                 " ");
 
-            //
-            // Ignore punctuation differences.
-            //
+            // Remove punctuation.
             value = Regex.Replace(
                 value,
                 @"[^A-Z0-9]+",
                 " ");
 
-            //
             // Collapse whitespace.
-            //
             value = Regex.Replace(
                 value,
                 @"\s+",
@@ -622,31 +653,28 @@ namespace TheAccountant.Web.Services.Import
 
             var ignoredWords = new HashSet<string>(
                 StringComparer.OrdinalIgnoreCase)
-    {
-        "POS",
-        "DEBIT",
-        "CREDIT",
-        "CARD",
-        "PURCHASE",
-        "PENDING",
-        "RECURRING",
-        "ORIG",
-        "CO",
-        "NAME",
-        "ENTRY",
-        "DESCR",
-        "SEC",
-        "WEB",
-        "ID",
-        "IND",
-        "PPD",
-        "CTX"
-    };
+            {
+                "POS",
+                "DEBIT",
+                "CREDIT",
+                "CARD",
+                "PURCHASE",
+                "PENDING",
+                "RECURRING",
+                "ORIG",
+                "CO",
+                "NAME",
+                "ENTRY",
+                "DESCR",
+                "SEC",
+                "WEB",
+                "ID",
+                "IND",
+                "PPD",
+                "CTX"
+            };
 
-            var normalized = Regex.Replace(
-                description.ToUpperInvariant(),
-                @"[^A-Z0-9]+",
-                " ");
+            var normalized = NormalizeForPendingMatch(description);
 
             return normalized
                 .Split(
@@ -660,6 +688,45 @@ namespace TheAccountant.Web.Services.Import
                         @"^\d{1,2}/\d{1,2}$"))
                 .ToHashSet(
                     StringComparer.OrdinalIgnoreCase);
+        }
+
+        private async Task<Category?> ResolveCategoryAsync(
+            string userId,
+            ImportRow row,
+            IReadOnlyList<Category> categories)
+        {
+            if (!string.IsNullOrWhiteSpace(row.Category))
+            {
+                var categoryName = row.Category.Trim();
+
+                if (string.Equals(
+                    categoryName,
+                    "Uncategorized",
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+
+                var category = categories.FirstOrDefault(c =>
+                    c.IsActive &&
+                    string.Equals(
+                        c.Name,
+                        categoryName,
+                        StringComparison.OrdinalIgnoreCase));
+
+                if (category is null)
+                {
+                    throw new InvalidOperationException(
+                        $"Invalid import category '{categoryName}' " +
+                        $"on row {row.RowNumber}.");
+                }
+
+                return category;
+            }
+
+            return await _categoryService.CategorizeAsync(
+                userId,
+                row.Description);
         }
     }
 }

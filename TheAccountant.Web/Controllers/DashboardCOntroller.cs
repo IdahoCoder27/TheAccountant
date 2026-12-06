@@ -92,6 +92,7 @@ namespace TheAccountant.Web.Controllers
             //
             var analyticsTransactions = await _context.Transactions
                 .AsNoTracking()
+                .Include(t => t.CategoryDefinition)
                 .Where(t =>
                     t.Account.UserId == userId &&
                     t.Date >= cashFlowStart &&
@@ -173,6 +174,7 @@ namespace TheAccountant.Web.Controllers
             var recentTransactions = await _context.Transactions
                 .AsNoTracking()
                 .Include(t => t.Account)
+                .Include(t => t.CategoryDefinition)
                 .Where(t =>
                     t.Account.UserId == userId)
                 .OrderByDescending(t => t.Date)
@@ -191,19 +193,20 @@ namespace TheAccountant.Web.Controllers
                         x.Transaction.Date >= monthStart &&
                         x.Transaction.Date < nextMonthStart &&
                         x.Kind == CashFlowKind.Spending)
-                    .GroupBy(x =>
-                        string.IsNullOrWhiteSpace(
-                            x.Transaction.Category)
-                            ? "Uncategorized"
-                            : x.Transaction.Category!)
+                    .GroupBy(x => new
+                    {
+                        x.Transaction.CategoryId,
+
+                        Name = x.Transaction.CategoryDefinition?.Name
+                            ?? "Uncategorized"
+                    })
                     .Select(g =>
                         new CategorySpendViewModel
                         {
-                            Category = g.Key,
+                            Category = g.Key.Name,
 
                             Amount = g.Sum(x =>
-                                Math.Abs(
-                                    x.Transaction.Amount))
+                                Math.Abs(x.Transaction.Amount))
                         })
                     .OrderByDescending(x => x.Amount)
                     .ToList();
