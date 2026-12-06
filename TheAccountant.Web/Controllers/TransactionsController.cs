@@ -969,6 +969,8 @@ namespace TheAccountant.Web.Controllers
             var transactions = await _context.Transactions
                 .Include(t => t.Account)
                 .Include(t => t.Tags)
+                .Include(t => t.ImportHashes)
+                .AsSplitQuery()
                 .Where(t =>
                     t.Account.UserId == userId &&
                     ids.Contains(t.Id))
@@ -1036,9 +1038,7 @@ namespace TheAccountant.Web.Controllers
         }
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> ConfirmReconciliation(
-    int pendingId,
-    int postedId)
+        public async Task<IActionResult> ConfirmReconciliation(int pendingId, int postedId)
         {
             var userId = _userManager.GetUserId(User);
 
@@ -1163,6 +1163,32 @@ namespace TheAccountant.Web.Controllers
             }
 
             TransactionTagNames.Apply(posted, combinedTags);
+
+            // Transfer all historical hashes to the
+            // surviving posted transaction.
+            foreach (var importHash in pending.ImportHashes.ToList())
+            {
+                importHash.Transaction = posted;
+                importHash.TransactionId = posted.Id;
+            }
+
+            // Synchronize the tracked relationships
+            // before deleting the pending transaction.
+            _context.ChangeTracker.DetectChanges();
+
+            _context.Transactions.Remove(pending); TransactionTagNames.Apply(posted, combinedTags);
+
+            // Transfer all historical hashes to the
+            // surviving posted transaction.
+            foreach (var importHash in pending.ImportHashes.ToList())
+            {
+                importHash.Transaction = posted;
+                importHash.TransactionId = posted.Id;
+            }
+
+            // Synchronize the tracked relationships
+            // before deleting the pending transaction.
+            _context.ChangeTracker.DetectChanges();
 
             _context.Transactions.Remove(pending);
 

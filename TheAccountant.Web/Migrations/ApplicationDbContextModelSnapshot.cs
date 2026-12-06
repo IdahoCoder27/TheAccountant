@@ -554,6 +554,35 @@ namespace TheAccountant.Migrations
                     b.ToTable("Transactions");
                 });
 
+            modelBuilder.Entity("TheAccountant.Web.Models.TransactionImportHash", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("TransactionId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Hash")
+                        .IsUnique();
+
+                    b.HasIndex("TransactionId");
+
+                    b.ToTable("TransactionImportHashes");
+                });
+
             modelBuilder.Entity("TheAccountant.Web.Models.TransactionTag", b =>
                 {
                     b.Property<int>("Id")
@@ -729,6 +758,17 @@ namespace TheAccountant.Migrations
                     b.Navigation("ImportBatch");
                 });
 
+            modelBuilder.Entity("TheAccountant.Web.Models.TransactionImportHash", b =>
+                {
+                    b.HasOne("TheAccountant.Web.Models.Transaction", "Transaction")
+                        .WithMany("ImportHashes")
+                        .HasForeignKey("TransactionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Transaction");
+                });
+
             modelBuilder.Entity("TheAccountant.Web.Models.TransactionTag", b =>
                 {
                     b.HasOne("TheAccountant.Web.Models.Transaction", "Transaction")
@@ -757,6 +797,8 @@ namespace TheAccountant.Migrations
 
             modelBuilder.Entity("TheAccountant.Web.Models.Transaction", b =>
                 {
+                    b.Navigation("ImportHashes");
+
                     b.Navigation("Tags");
                 });
 #pragma warning restore 612, 618

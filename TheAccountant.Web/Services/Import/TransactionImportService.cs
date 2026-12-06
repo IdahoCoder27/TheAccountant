@@ -61,8 +61,7 @@ namespace TheAccountant.Web.Services.Import
                     $"{account.InstitutionName} files of this type.");
             }
 
-            var fileAccountLastFour =
-    parser.GetAccountLastFour(fileName);
+            var fileAccountLastFour = parser.GetAccountLastFour(fileName);
 
             if (!string.IsNullOrWhiteSpace(fileAccountLastFour) &&
                 !string.IsNullOrWhiteSpace(account.LastFour) &&
@@ -86,12 +85,11 @@ namespace TheAccountant.Web.Services.Import
             }
 
             var existingHashes = (
-                await _context.Transactions
+                await _context.TransactionImportHashes
                     .AsNoTracking()
-                    .Where(t =>
-                        t.AccountId == accountId &&
-                        t.ImportHash != null)
-                    .Select(t => t.ImportHash!)
+                    .Where(h =>
+                        h.Transaction.AccountId == accountId)
+                    .Select(h => h.Hash)
                     .ToListAsync())
                 .ToHashSet(StringComparer.Ordinal);
 
@@ -263,14 +261,14 @@ namespace TheAccountant.Web.Services.Import
                 .Select(r => r.ImportHash!)
                 .ToList();
 
-            var existingHashes = await _context.Transactions
-                .AsNoTracking()
-                .Where(t =>
-                    t.AccountId == batch.AccountId &&
-                    t.ImportHash != null &&
-                    candidateHashes.Contains(t.ImportHash))
-                .Select(t => t.ImportHash!)
-                .ToListAsync();
+            var existingHashes =
+                await _context.TransactionImportHashes
+                    .AsNoTracking()
+                    .Where(h =>
+                        h.Transaction.AccountId == batch.AccountId &&
+                        candidateHashes.Contains(h.Hash))
+                    .Select(h => h.Hash)
+                    .ToListAsync();
 
             var existingHashSet = existingHashes
                 .ToHashSet(StringComparer.Ordinal);
@@ -382,8 +380,16 @@ namespace TheAccountant.Web.Services.Import
 
                         pendingMatch.IsPending = false;
 
-                        pendingMatch.ImportHash =
-                            row.ImportHash;
+                        // Preserve the new posted hash alongside
+                        // the existing pending hash.
+                        pendingMatch.ImportHashes.Add(
+                            new TransactionImportHash
+                            {
+                                Hash = row.ImportHash!,
+                                CreatedUtc = DateTime.UtcNow
+                            });
+
+                        pendingMatch.ImportHash = row.ImportHash;
 
                         //
                         // The transaction was originally imported
@@ -430,6 +436,13 @@ namespace TheAccountant.Web.Services.Import
                     ImportBatchId = batch.Id,
                     CreatedUtc = DateTime.UtcNow
                 };
+
+                transaction.ImportHashes.Add(
+                    new TransactionImportHash
+                    {
+                        Hash = row.ImportHash!,
+                        CreatedUtc = DateTime.UtcNow
+                    });
 
                 _context.Transactions.Add(
                     transaction);

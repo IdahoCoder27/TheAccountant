@@ -51,5 +51,8 @@ namespace TheAccountant.Web.Models
         public ImportBatch? ImportBatch { get; set; }
 
         public List<TransactionTag> Tags { get; set; } = new();
+
+        public List<TransactionImportHash> ImportHashes
+        { get; set; } = new();
     }
 }

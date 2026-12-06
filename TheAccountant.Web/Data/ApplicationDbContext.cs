@@ -19,10 +19,9 @@ namespace TheAccountant.Web.Data
         public DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();
         public DbSet<ImportRow> ImportRows => Set<ImportRow>();
         public DbSet<CategoryRule> CategoryRules => Set<CategoryRule>();
-        public DbSet<TransactionTag> TransactionTags =>
-    Set<TransactionTag>();
+        public DbSet<TransactionTag> TransactionTags => Set<TransactionTag>();
         public DbSet<Category> Categories => Set<Category>();
-
+        public DbSet<TransactionImportHash> TransactionImportHashes => Set<TransactionImportHash>();
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -134,6 +133,16 @@ namespace TheAccountant.Web.Data
                 .WithMany()
                 .HasForeignKey(r => r.CategoryId)
                 .OnDelete(DeleteBehavior.Restrict);
+            builder.Entity<TransactionImportHash>()
+                .HasOne(h => h.Transaction)
+                .WithMany(t => t.ImportHashes)
+                .HasForeignKey(h => h.TransactionId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<TransactionImportHash>()
+                .HasIndex(h => h.Hash)
+                .IsUnique();
+
         }
     }
 }
