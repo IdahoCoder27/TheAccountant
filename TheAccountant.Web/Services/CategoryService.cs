@@ -42,6 +42,7 @@ namespace TheAccountant.Web.Services
                         StringComparison.Ordinal))
                 .OrderBy(r => r.Priority)
                 .ThenByDescending(r => r.Pattern.Length)
+                .ThenBy(r => r.Id)
                 .FirstOrDefault();
 
             if (matchingRule is not null)
@@ -52,8 +53,7 @@ namespace TheAccountant.Web.Services
             //
             // Fall back to our existing built-in categorizer.
             //
-            return TransactionCategorizer.Categorize(
-                description);
+            return "Uncategorized";
         }
 
         private async Task EnsureRulesLoadedAsync(
