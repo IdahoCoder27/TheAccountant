@@ -27,6 +27,10 @@ namespace TheAccountant.Web.Models
         [StringLength(100)]
         public string? Category { get; set; }
 
+        public int? CategoryId { get; set; }
+
+        public Category? CategoryDefinition { get; set; }
+
         public bool IsPending { get; set; }
 
         public bool IsRecurring { get; set; }

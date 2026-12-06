@@ -1,0 +1,132 @@
+﻿@model TheAccountant.Web.Models.ViewModels.ReconcileTransactionsViewModel
+
+@{
+    ViewData["Title"] = "Reconcile Transactions";
+}
+
+<div class="transactions-page">
+
+    <h2 class="section-title">
+        Reconcile Transactions
+    </h2>
+
+    <p class="section-subtitle">
+        Confirm that these transactions represent
+        the same purchase.
+    </p>
+
+    <div asp-validation-summary="ModelOnly"
+         class="text-danger mb-3">
+    </div>
+
+    <div class="row g-3 mb-3">
+
+        @foreach (var transaction in
+                new[] { Model.Pending, Model.Posted })
+        {
+            <div class="col-md-6">
+
+                <div class="glass-card p-4 h-100">
+
+                    <h4 class="@(transaction.IsPending
+                                                ? "text-warning"
+                                                : "text-success")">
+
+                        @(transaction.IsPending
+                                            ? "Pending — Remove"
+                                            : "Posted — Retain")
+
+                </h4>
+
+                                        <hr />
+
+                                        <p>
+                                            <strong>Transaction ID:</strong>
+                                            @transaction.Id
+                                        </p>
+
+                                        <p>
+                                            <strong>Description:</strong>
+                                            @transaction.Description
+                                        </p>
+
+                                        <p>
+                                            <strong>Date:</strong>
+                                            @transaction.Date.ToString("MMM d, yyyy")
+                                        </p>
+
+                                        <p>
+                                            <strong>Amount:</strong>
+                                            @transaction.Amount.ToString("C")
+                                        </p>
+
+                                        <p>
+                                            <strong>Account:</strong>
+                                            @transaction.Account.AccountName
+                                        </p>
+
+                                        <p>
+                                            <strong>Category:</strong>
+                                            @(transaction.Category ?? "Uncategorized")
+                                        </p>
+
+                                        <p>
+                                            <strong>Tags:</strong>
+                                            @string.Join(", ",
+                                            transaction.Tags.Select(t => t.Name))
+                </p>
+
+                    <p>
+                        <strong>Notes:</strong>
+                        @transaction.Notes
+                    </p>
+
+                </div>
+
+            </div>
+                }
+
+    </div>
+
+    <div class="glass-card p-3 mb-3">
+
+        <h5>Reconciliation Summary</h5>
+
+        <p>
+            The posted transaction will be retained.
+            Category assignments, unique tags and notes
+            will be preserved where compatible.
+        </p>
+
+        <p class="text-warning mb-0">
+            The pending transaction will be permanently removed.
+            Only continue if both records represent
+            the same purchase.
+        </p>
+
+    </div>
+
+    <form asp-action="ConfirmReconciliation"
+          method="post">
+
+        <input type="hidden"
+               name="pendingId"
+               value="@Model.Pending.Id" />
+
+        <input type="hidden"
+               name="postedId"
+               value="@Model.Posted.Id" />
+
+        <button type="submit"
+                class="btn btn-account-primary">
+            Confirm Reconciliation
+        </button>
+
+        <a asp-action="Index"
+           class="btn btn-outline-secondary">
+            Cancel
+        </a>
+
+    </form>
+
+</div>

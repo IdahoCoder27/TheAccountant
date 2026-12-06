@@ -1,8 +1,10 @@
-﻿namespace TheAccountant.Interfaces
+﻿using TheAccountant.Web.Models;
+
+namespace TheAccountant.Interfaces
 {
     public interface ICategoryService
     {
-        Task<string> CategorizeAsync(
+        Task<Category?> CategorizeAsync(
             string userId,
             string? description);
     }

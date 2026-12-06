@@ -71,6 +71,8 @@ namespace TheAccountant.Web.Controllers
             // No ID means we are creating a new rule.
             if (id is null || id == 0)
             {
+                await PopulateCategoriesAsync(userId);
+
                 return View(new CategoryRuleViewModel());
             }
 
@@ -93,6 +95,7 @@ namespace TheAccountant.Web.Controllers
                 Priority = rule.Priority,
                 IsActive = rule.IsActive
             };
+            await PopulateCategoriesAsync(userId, model.Category);
 
             return View(model);
         }
@@ -117,6 +120,10 @@ namespace TheAccountant.Web.Controllers
 
             if (!ModelState.IsValid)
             {
+                await PopulateCategoriesAsync(
+                    userId,
+                    model.Category);
+
                 return View(model);
             }
 
@@ -131,11 +138,12 @@ namespace TheAccountant.Web.Controllers
                     "Enter a pattern between 3 and 200 characters.");
             }
 
-            var validCategory = TransactionCategories.All
-                .FirstOrDefault(c => string.Equals(
-                    c,
-                    model.Category,
-                    StringComparison.OrdinalIgnoreCase));
+            var validCategory = await _context.Categories
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c =>
+                    c.UserId == userId &&
+                    c.IsActive &&
+                    c.Name == model.Category);
 
             if (validCategory is null)
             {
@@ -163,6 +171,10 @@ namespace TheAccountant.Web.Controllers
 
             if (!ModelState.IsValid)
             {
+                await PopulateCategoriesAsync(
+                    userId,
+                    model.Category);
+
                 return View(model);
             }
 
@@ -194,7 +206,8 @@ namespace TheAccountant.Web.Controllers
             }
 
             rule.Pattern = pattern;
-            rule.Category = validCategory!;
+            rule.Category = validCategory!.Name;
+            rule.CategoryId = validCategory.Id;
             rule.Priority = model.Priority;
             rule.IsActive = model.IsActive;
 
@@ -243,6 +256,20 @@ namespace TheAccountant.Web.Controllers
                 : $"Rule '{rule.Pattern}' disabled.";
 
             return RedirectToAction(nameof(Index));
+        }
+
+        private async Task PopulateCategoriesAsync(
+    string userId,
+    string? currentCategory = null)
+        {
+            ViewBag.AvailableCategories = await _context.Categories
+                .AsNoTracking()
+                .Where(c =>
+                    c.UserId == userId &&
+                    (c.IsActive || c.Name == currentCategory))
+                .OrderBy(c => c.SortOrder)
+                .ThenBy(c => c.Name)
+                .ToListAsync();
         }
     }
 }

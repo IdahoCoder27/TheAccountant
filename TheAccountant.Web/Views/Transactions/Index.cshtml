@@ -230,6 +230,16 @@
             </button>
 
             <button type="button"
+                    id="bulkReconcileOpen"
+                    data-url="@Url.Action("Reconcile", "Transactions")"
+                    class="btn btn-account-primary"
+                    disabled>
+
+                Reconcile Transactions
+
+            </button>
+
+            <button type="button"
                     id="bulkSelectionClear"
                     class="btn btn-outline-secondary"
                     disabled>
@@ -505,7 +515,7 @@
                                 Select a category
                             </option>
 
-                            @foreach (var category in TransactionCategories.All)
+                            @foreach (var category in Model.AssignableCategories)
                             {
                                 <option value="@category">
                                     @category
@@ -620,7 +630,7 @@
                             Select a category
                         </option>
 
-                        @foreach (var category in TransactionCategories.All)
+                        @foreach (var category in Model.AssignableCategories)
                         {
                             <option value="@category">
                                 @category

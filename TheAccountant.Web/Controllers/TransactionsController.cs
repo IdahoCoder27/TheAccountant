@@ -56,14 +56,23 @@ namespace TheAccountant.Web.Controllers
                 .Distinct()
                 .ToListAsync();
 
-            var availableCategories = TransactionCategories.All
-                .Concat(existingCategories)
-                .Select(c => c.Trim())
-                .Where(c => !string.Equals(
-                    c, "Uncategorized",
-                    StringComparison.OrdinalIgnoreCase))
+            var databaseCategories = await _context.Categories
+                .AsNoTracking()
+                .Where(c => c.UserId == userId)
+                .OrderBy(c => c.SortOrder)
+                .ThenBy(c => c.Name)
+                .ToListAsync();
+
+            var availableCategories = databaseCategories
+                .Select(c => c.Name)
+                .Concat(existingCategories.Select(c => c.Trim()))
+                .Where(c => !IsUncategorized(c))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(c => c)
+                .ToList();
+
+            var assignableCategories = databaseCategories
+                .Where(c => c.IsActive)
+                .Select(c => c.Name)
                 .ToList();
 
             // Category filtering
@@ -131,6 +140,7 @@ namespace TheAccountant.Web.Controllers
                 AvailableTags = availableTags,
                 Tag = tag,
                 CategoryFilter = categoryFilter,
+                AssignableCategories = assignableCategories,
                 AvailableCategories = availableCategories,
                 Search = search
             };
@@ -186,6 +196,18 @@ namespace TheAccountant.Web.Controllers
                     tagError!);
             }
 
+            var selectedCategory = await GetCategoryAsync(
+                userId,
+                model.Category);
+
+            if (!IsUncategorized(model.Category) &&
+                selectedCategory is null)
+            {
+                ModelState.AddModelError(
+                    nameof(model.Category),
+                    "Select a valid category.");
+            }
+
             if (!ModelState.IsValid)
             {
                 await PopulateFormOptionsAsync(model);
@@ -202,7 +224,8 @@ namespace TheAccountant.Web.Controllers
                 Amount = model.Direction == TransactionDirection.Expense
                             ? -Math.Abs(model.Amount)
                             : Math.Abs(model.Amount),
-                Category = model.Category?.Trim(),
+                Category = selectedCategory?.Name,
+                CategoryId = selectedCategory?.Id,
                 IsPending = model.IsPending,
                 IsRecurring = model.IsRecurring,
                 Notes = model.Notes?.Trim(),
@@ -245,6 +268,20 @@ namespace TheAccountant.Web.Controllers
                         (a.LastFour != null
                             ? $" •••• {a.LastFour}"
                             : "")
+                })
+                .ToListAsync();
+
+            model.CategoryOptions = await _context.Categories
+                .AsNoTracking()
+                .Where(c =>
+                    c.UserId == userId &&
+                    c.IsActive)
+                .OrderBy(c => c.SortOrder)
+                .ThenBy(c => c.Name)
+                .Select(c => new SelectListItem
+                {
+                    Value = c.Name,
+                    Text = c.Name
                 })
                 .ToListAsync();
 
@@ -362,6 +399,18 @@ namespace TheAccountant.Web.Controllers
                     tagError!);
             }
 
+            var selectedCategory = await GetCategoryAsync(
+                userId,
+                model.Category);
+
+            if (!IsUncategorized(model.Category) &&
+                selectedCategory is null)
+            {
+                ModelState.AddModelError(
+                    nameof(model.Category),
+                    "Select a valid category.");
+            }
+
             if (!ModelState.IsValid)
             {
                 await PopulateFormOptionsAsync(model);
@@ -391,7 +440,8 @@ namespace TheAccountant.Web.Controllers
                     ? -Math.Abs(model.Amount)
                     : Math.Abs(model.Amount);
             TransactionTagNames.Apply(transaction, tagNames);
-            transaction.Category = model.Category?.Trim();
+            transaction.Category = selectedCategory?.Name;
+            transaction.CategoryId = selectedCategory?.Id;
             transaction.IsPending = model.IsPending;
             transaction.IsRecurring = model.IsRecurring;
             transaction.Notes = model.Notes?.Trim();
@@ -445,16 +495,18 @@ namespace TheAccountant.Web.Controllers
                 return Challenge();
             }
 
-            if (string.IsNullOrWhiteSpace(category) ||
-                !TransactionCategories.All.Contains(
-                    category,
-                    StringComparer.OrdinalIgnoreCase))
+            var validCategory = await GetCategoryAsync(
+                userId,
+                category);
+
+            if (validCategory is null)
             {
                 TempData["Error"] =
                     "Select a valid category.";
 
-                return RedirectToAction(nameof(Index),
-                                        new { categoryFilter, tag, search });
+                return RedirectToAction(
+                    nameof(Index),
+                    new { categoryFilter, tag, search });
             }
 
             var transaction = await _context.Transactions
@@ -468,12 +520,13 @@ namespace TheAccountant.Web.Controllers
                 return NotFound();
             }
 
-            transaction.Category = category;
+            transaction.Category = validCategory.Name;
+            transaction.CategoryId = validCategory.Id;
 
             await _context.SaveChangesAsync();
 
-            TempData["Success"] =
-                $"{transaction.Description} categorized as {category}.";
+            TempData["Success"] = $"{transaction.Description} categorized " +
+                                  $"as {validCategory.Name}.";
 
             return RedirectToAction(nameof(Index),
                                     new { categoryFilter, tag, search });
@@ -699,11 +752,7 @@ namespace TheAccountant.Web.Controllers
                 return Fail("Invalid transaction selection.");
             }
 
-            var validCategory = TransactionCategories.All
-                .FirstOrDefault(c => string.Equals(
-                    c,
-                    category,
-                    StringComparison.OrdinalIgnoreCase));
+            var validCategory = await GetCategoryAsync(userId, category);
 
             if (validCategory is null)
             {
@@ -772,16 +821,17 @@ namespace TheAccountant.Web.Controllers
 
                 if (existingRule is not null)
                 {
-                    if (!string.Equals(
-                        existingRule.Category,
-                        validCategory,
-                        StringComparison.OrdinalIgnoreCase))
+                    if (!string.Equals(existingRule.Category,
+                                       validCategory.Name,
+                                       StringComparison.OrdinalIgnoreCase))
                     {
                         return Fail(
                             $"A rule for '{pattern}' already exists " +
                             $"with category '{existingRule.Category}'.");
                     }
 
+                    existingRule.Category = validCategory.Name;
+                    existingRule.CategoryId = validCategory.Id;
                     existingRule.IsActive = true;
 
                     ruleMessage = " Existing rule retained and enabled.";
@@ -792,7 +842,8 @@ namespace TheAccountant.Web.Controllers
                     {
                         UserId = userId,
                         Pattern = pattern,
-                        Category = validCategory,
+                        Category = validCategory.Name,
+                        CategoryId = validCategory.Id,
                         Priority = 100,
                         IsActive = true,
                         CreatedUtc = DateTime.UtcNow
@@ -804,14 +855,15 @@ namespace TheAccountant.Web.Controllers
 
             foreach (var transaction in transactions)
             {
-                transaction.Category = validCategory;
+                transaction.Category = validCategory.Name;
+                transaction.CategoryId = validCategory.Id;
             }
 
             await _context.SaveChangesAsync();
 
             TempData["Success"] =
                 $"{transactions.Count} transactions categorized " +
-                $"as {validCategory}." +
+                $"as {validCategory.Name}." +
                 ruleMessage;
 
             return RedirectToAction(
@@ -838,9 +890,6 @@ namespace TheAccountant.Web.Controllers
                      t.Category.Trim() == "Uncategorized"))
                 .ToListAsync();
 
-            var validCategories = TransactionCategories.All
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
             var categorizedCount = 0;
 
             foreach (var transaction in transactions)
@@ -849,17 +898,13 @@ namespace TheAccountant.Web.Controllers
                     userId,
                     transaction.Description);
 
-                if (string.IsNullOrWhiteSpace(category) ||
-                    string.Equals(
-                        category,
-                        "Uncategorized",
-                        StringComparison.OrdinalIgnoreCase) ||
-                    !validCategories.Contains(category))
+                if (category is null)
                 {
                     continue;
                 }
 
-                transaction.Category = category;
+                transaction.Category = category.Name;
+                transaction.CategoryId = category.Id;
 
                 categorizedCount++;
             }
@@ -880,5 +925,256 @@ namespace TheAccountant.Web.Controllers
                 nameof(Index),
                 new { categoryFilter = "Uncategorized" });
         }
+
+        private async Task<Category?> GetCategoryAsync(
+    string userId,
+    string? categoryName)
+        {
+            if (string.IsNullOrWhiteSpace(categoryName))
+            {
+                return null;
+            }
+
+            categoryName = categoryName.Trim();
+
+            return await _context.Categories
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c =>
+                    c.UserId == userId &&
+                    c.IsActive &&
+                    c.Name == categoryName);
+        }
+
+        private static bool IsUncategorized(string? category)
+        {
+            return string.IsNullOrWhiteSpace(category) ||
+                string.Equals(
+                    category.Trim(),
+                    "Uncategorized",
+                    StringComparison.OrdinalIgnoreCase);
+        }
+
+        private async Task<ReconcileTransactionsViewModel?>
+    GetReconciliationPairAsync(
+        string userId,
+        int[]? ids)
+        {
+            if (ids is null ||
+                ids.Length != 2 ||
+                ids.Distinct().Count() != 2)
+            {
+                return null;
+            }
+
+            var transactions = await _context.Transactions
+                .Include(t => t.Account)
+                .Include(t => t.Tags)
+                .Where(t =>
+                    t.Account.UserId == userId &&
+                    ids.Contains(t.Id))
+                .ToListAsync();
+
+            if (transactions.Count != 2)
+            {
+                return null;
+            }
+
+            if (transactions.Count(t => t.IsPending) != 1)
+            {
+                return null;
+            }
+
+            var pending = transactions.Single(t => t.IsPending);
+            var posted = transactions.Single(t => !t.IsPending);
+
+            if (pending.AccountId != posted.AccountId ||
+                pending.Amount != posted.Amount ||
+                Math.Abs(
+                    (pending.Date.Date - posted.Date.Date).TotalDays) > 7)
+            {
+                return null;
+            }
+
+            if (pending.Source != TransactionSource.FileImport ||
+                posted.Source != TransactionSource.FileImport)
+            {
+                return null;
+            }
+
+            return new ReconcileTransactionsViewModel
+            {
+                Pending = pending,
+                Posted = posted
+            };
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> Reconcile(int[]? ids)
+        {
+            var userId = _userManager.GetUserId(User);
+
+            if (userId is null)
+            {
+                return Challenge();
+            }
+
+            var model = await GetReconciliationPairAsync(
+                userId,
+                ids);
+
+            if (model is null)
+            {
+                TempData["Error"] =
+                    "Select one pending and one posted " +
+                    "imported transaction with matching " +
+                    "accounts, amounts and compatible dates.";
+
+                return RedirectToAction(nameof(Index));
+            }
+
+            return View(model);
+        }
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ConfirmReconciliation(
+    int pendingId,
+    int postedId)
+        {
+            var userId = _userManager.GetUserId(User);
+
+            if (userId is null)
+            {
+                return Challenge();
+            }
+
+            if (!ModelState.IsValid)
+            {
+                return BadRequest();
+            }
+
+            var model = await GetReconciliationPairAsync(
+                userId,
+                new[] { pendingId, postedId });
+
+            if (model is null ||
+                model.Pending.Id != pendingId ||
+                model.Posted.Id != postedId)
+            {
+                TempData["Error"] =
+                    "The transactions are no longer eligible " +
+                    "for reconciliation.";
+
+                return RedirectToAction(nameof(Index));
+            }
+
+            var pending = model.Pending;
+            var posted = model.Posted;
+
+            IActionResult Fail(string message)
+            {
+                ModelState.AddModelError(string.Empty, message);
+
+                return View("Reconcile", model);
+            }
+
+            // Ensure legacy category assignments have been migrated.
+            if ((pending.CategoryId is null &&
+                 !IsUncategorized(pending.Category)) ||
+                (posted.CategoryId is null &&
+                 !IsUncategorized(posted.Category)))
+            {
+                return Fail(
+                    "One or more category assignments " +
+                    "have not been migrated.");
+            }
+
+            // Never silently discard conflicting categories.
+            if (pending.CategoryId.HasValue &&
+                posted.CategoryId.HasValue &&
+                pending.CategoryId != posted.CategoryId)
+            {
+                return Fail(
+                    "The transactions have different categories. " +
+                    "Resolve the category conflict before merging.");
+            }
+
+            var categoryId =
+                posted.CategoryId ?? pending.CategoryId;
+
+            Category? category = null;
+
+            if (categoryId.HasValue)
+            {
+                category = await _context.Categories
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(c =>
+                        c.Id == categoryId.Value &&
+                        c.UserId == userId);
+
+                if (category is null)
+                {
+                    return Fail("The assigned category is invalid.");
+                }
+            }
+
+            // Merge tags without introducing duplicates.
+            var combinedTags = posted.Tags
+                .Select(t => t.Name)
+                .Concat(pending.Tags.Select(t => t.Name))
+                .DistinctBy(TransactionTagNames.Normalize)
+                .ToList();
+
+            if (combinedTags.Count > 10)
+            {
+                return Fail(
+                    "The combined transactions exceed " +
+                    "the maximum of 10 tags.");
+            }
+
+            // Preserve notes from both transactions.
+            var combinedNotes = string.Join(
+                Environment.NewLine,
+                new[] { posted.Notes, pending.Notes }
+                    .Where(n => !string.IsNullOrWhiteSpace(n))
+                    .Select(n => n!)
+                    .Distinct(StringComparer.Ordinal));
+
+            if (combinedNotes.Length > 500)
+            {
+                return Fail(
+                    "The combined notes exceed 500 characters. " +
+                    "Edit the notes before reconciling.");
+            }
+
+            // All validation is complete.
+            posted.CategoryId = category?.Id;
+            posted.Category = category?.Name;
+
+            posted.Notes = string.IsNullOrWhiteSpace(combinedNotes)
+                ? null
+                : combinedNotes;
+
+            posted.IsRecurring =
+                posted.IsRecurring || pending.IsRecurring;
+
+            if (string.IsNullOrWhiteSpace(posted.Merchant))
+            {
+                posted.Merchant = pending.Merchant;
+            }
+
+            TransactionTagNames.Apply(posted, combinedTags);
+
+            _context.Transactions.Remove(pending);
+
+            await _context.SaveChangesAsync();
+
+            TempData["Success"] =
+                $"Transactions #{pendingId} and #{postedId} " +
+                $"successfully reconciled. " +
+                $"Transaction #{postedId} retained.";
+
+            return RedirectToAction(nameof(Index));
+        }
+
     }
 }

@@ -18,6 +18,10 @@ namespace TheAccountant.Web.Models
         [StringLength(100)]
         public string Category { get; set; } = string.Empty;
 
+        public int? CategoryId { get; set; }
+
+        public Category? CategoryDefinition { get; set; }
+
         public int Priority { get; set; } = 100;
 
         public bool IsActive { get; set; } = true;

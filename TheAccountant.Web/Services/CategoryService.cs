@@ -20,19 +20,18 @@ namespace TheAccountant.Web.Services
             _context = context;
         }
 
-        public async Task<string> CategorizeAsync(
+        public async Task<Category?> CategorizeAsync(
             string userId,
             string? description)
         {
             if (string.IsNullOrWhiteSpace(description))
             {
-                return "Uncategorized";
+                return null;
             }
 
             await EnsureRulesLoadedAsync(userId);
 
-            var normalizedDescription =
-                Normalize(description);
+            var normalizedDescription = Normalize(description);
 
             var matchingRule = _rules!
                 .Where(r =>
@@ -45,15 +44,7 @@ namespace TheAccountant.Web.Services
                 .ThenBy(r => r.Id)
                 .FirstOrDefault();
 
-            if (matchingRule is not null)
-            {
-                return matchingRule.Category;
-            }
-
-            //
-            // Fall back to our existing built-in categorizer.
-            //
-            return "Uncategorized";
+            return matchingRule?.CategoryDefinition;
         }
 
         private async Task EnsureRulesLoadedAsync(
@@ -67,11 +58,16 @@ namespace TheAccountant.Web.Services
 
             _rules = await _context.CategoryRules
                 .AsNoTracking()
+                .Include(r => r.CategoryDefinition)
                 .Where(r =>
                     r.UserId == userId &&
-                    r.IsActive)
+                    r.IsActive &&
+                    r.CategoryDefinition != null &&
+                    r.CategoryDefinition.UserId == userId &&
+                    r.CategoryDefinition.IsActive)
                 .OrderBy(r => r.Priority)
                 .ThenByDescending(r => r.Pattern.Length)
+                .ThenBy(r => r.Id)
                 .ToListAsync();
 
             _loadedUserId = userId;

@@ -84,9 +84,13 @@
     <div class="form-group">
         <label asp-for="Category" class="form-label"></label>
 
-        <input asp-for="Category"
-               class="form-control"
-               placeholder="e.g. Groceries" />
+        <select asp-for="Category"
+                asp-items="Model.CategoryOptions"
+                class="form-select">
+
+            <option value="">Uncategorized</option>
+
+        </select>
 
         <span asp-validation-for="Category"
               class="text-danger small"></span>
