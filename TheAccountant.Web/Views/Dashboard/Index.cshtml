@@ -173,9 +173,7 @@
                             </strong>
 
                             <span>
-                                @(string.IsNullOrWhiteSpace(transaction.Category)
-                                    ? "Uncategorized"
-                                    : transaction.Category)
+                                @(transaction.CategoryDefinition?.Name ?? "Uncategorized")
 
                                 ·
 

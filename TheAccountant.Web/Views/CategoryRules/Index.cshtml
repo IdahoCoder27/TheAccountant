@@ -95,18 +95,14 @@
                                 <strong>@rule.Pattern</strong>
                             </td>
 
-                            <td>@rule.Category</td>
+                            <td>@(rule.CategoryDefinition?.Name ?? "Unknown")</td>
 
                             <td>@rule.Priority</td>
 
                             <td>
-                                <span class="badge @(rule.IsActive
-                                                                          ? "bg-success"
-                                                                          : "bg-secondary")">
+                                <span class="badge @(rule.IsActive ? "bg-success" : "bg-secondary")">
 
-                                    @(rule.IsActive
-                                                                    ? "Active"
-                                                                    : "Disabled")
+                                    @(rule.IsActive ? "Active" : "Disabled")
 
                                 </span>
                             </td>

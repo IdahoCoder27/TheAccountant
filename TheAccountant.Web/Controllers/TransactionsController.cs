@@ -49,13 +49,6 @@ namespace TheAccountant.Web.Controllers
             var availableTags =
                 await GetAvailableTagNamesAsync(userId);
 
-            var existingCategories = await query
-                .Where(t => t.Category != null &&
-                            t.Category.Trim() != "")
-                .Select(t => t.Category!)
-                .Distinct()
-                .ToListAsync();
-
             var databaseCategories = await _context.Categories
                 .AsNoTracking()
                 .Where(c => c.UserId == userId)
@@ -65,9 +58,6 @@ namespace TheAccountant.Web.Controllers
 
             var availableCategories = databaseCategories
                 .Select(c => c.Name)
-                .Concat(existingCategories.Select(c => c.Trim()))
-                .Where(c => !IsUncategorized(c))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
             var assignableCategories = databaseCategories
@@ -83,15 +73,14 @@ namespace TheAccountant.Web.Controllers
             if (categoryFilter == "Uncategorized")
             {
                 query = query.Where(t =>
-                    t.Category == null ||
-                    t.Category.Trim() == "" ||
-                    t.Category.Trim() == "Uncategorized");
+                    t.CategoryId == null);
             }
             else if (categoryFilter is not null)
             {
                 query = query.Where(t =>
-                    t.Category != null &&
-                    t.Category.Trim() == categoryFilter);
+                    t.CategoryDefinition != null &&
+                    t.CategoryDefinition.UserId == userId &&
+                    t.CategoryDefinition.Name == categoryFilter);
             }
 
             // Existing tag filtering
@@ -130,6 +119,7 @@ namespace TheAccountant.Web.Controllers
             var transactions = await query
                 .Include(t => t.Account)
                 .Include(t => t.Tags)
+                .Include(t => t.CategoryDefinition)
                 .OrderByDescending(t => t.Date)
                 .ThenByDescending(t => t.Id)
                 .ToListAsync();
@@ -271,17 +261,32 @@ namespace TheAccountant.Web.Controllers
                 })
                 .ToListAsync();
 
+            int? existingCategoryId = null;
+
+            if (model.Id > 0)
+            {
+                existingCategoryId = await _context.Transactions
+                    .AsNoTracking()
+                    .Where(t =>
+                        t.Id == model.Id &&
+                        t.Account.UserId == userId)
+                    .Select(t => t.CategoryId)
+                    .FirstOrDefaultAsync();
+            }
+
             model.CategoryOptions = await _context.Categories
                 .AsNoTracking()
                 .Where(c =>
                     c.UserId == userId &&
-                    c.IsActive)
+                    (c.IsActive || c.Id == existingCategoryId))
                 .OrderBy(c => c.SortOrder)
                 .ThenBy(c => c.Name)
                 .Select(c => new SelectListItem
                 {
                     Value = c.Name,
-                    Text = c.Name
+                    Text = c.IsActive
+                        ? c.Name
+                        : c.Name + " (Inactive)"
                 })
                 .ToListAsync();
 
@@ -318,6 +323,7 @@ namespace TheAccountant.Web.Controllers
                 .AsNoTracking()
                 .Include(t => t.Account)
                 .Include(t => t.Tags)
+                .Include(t => t.CategoryDefinition)
                 .FirstOrDefaultAsync(t =>
                     t.Id == id &&
                     t.Account.UserId == userId);
@@ -343,7 +349,7 @@ namespace TheAccountant.Web.Controllers
                     ? TransactionDirection.Expense
                     : TransactionDirection.Income,
 
-                Category = transaction.Category,
+                Category = transaction.CategoryDefinition?.Name,
                 IsPending = transaction.IsPending,
                 IsRecurring = transaction.IsRecurring,
                 Notes = transaction.Notes,
@@ -399,9 +405,22 @@ namespace TheAccountant.Web.Controllers
                     tagError!);
             }
 
+            var transaction = await _context.Transactions
+                .Include(t => t.Account)
+                .Include(t => t.Tags)
+                .FirstOrDefaultAsync(t =>
+                    t.Id == id &&
+                    t.Account.UserId == userId);
+
+            if (transaction is null)
+            {
+                return NotFound();
+            }
+
             var selectedCategory = await GetCategoryAsync(
                 userId,
-                model.Category);
+                model.Category,
+                transaction.CategoryId);
 
             if (!IsUncategorized(model.Category) &&
                 selectedCategory is null)
@@ -416,18 +435,6 @@ namespace TheAccountant.Web.Controllers
                 await PopulateFormOptionsAsync(model);
 
                 return View(model);
-            }
-
-            var transaction = await _context.Transactions
-                .Include(t => t.Account)
-                .Include(t => t.Tags)
-                .FirstOrDefaultAsync(t =>
-                    t.Id == id &&
-                    t.Account.UserId == userId);
-
-            if (transaction is null)
-            {
-                return NotFound();
             }
 
             transaction.AccountId = model.AccountId;
@@ -802,6 +809,7 @@ namespace TheAccountant.Web.Controllers
                 // Check for existing rules using the same
                 // normalized pattern.
                 var existingRules = await _context.CategoryRules
+                    .Include(r => r.CategoryDefinition)
                     .Where(r => r.UserId == userId)
                     .ToListAsync();
 
@@ -819,22 +827,12 @@ namespace TheAccountant.Web.Controllers
 
                 var existingRule = matchingRules.SingleOrDefault();
 
-                if (existingRule is not null)
+                if (existingRule.CategoryId != validCategory.Id)
                 {
-                    if (!string.Equals(existingRule.Category,
-                                       validCategory.Name,
-                                       StringComparison.OrdinalIgnoreCase))
-                    {
-                        return Fail(
-                            $"A rule for '{pattern}' already exists " +
-                            $"with category '{existingRule.Category}'.");
-                    }
-
-                    existingRule.Category = validCategory.Name;
-                    existingRule.CategoryId = validCategory.Id;
-                    existingRule.IsActive = true;
-
-                    ruleMessage = " Existing rule retained and enabled.";
+                    return Fail(
+                        $"A rule for '{pattern}' already exists " +
+                        $"with category " +
+                        $"'{existingRule.CategoryDefinition?.Name ?? "Unknown"}'.");
                 }
                 else
                 {
@@ -885,9 +883,7 @@ namespace TheAccountant.Web.Controllers
             var transactions = await _context.Transactions
                 .Where(t =>
                     t.Account.UserId == userId &&
-                    (t.Category == null ||
-                     t.Category.Trim() == "" ||
-                     t.Category.Trim() == "Uncategorized"))
+                    t.CategoryId == null)
                 .ToListAsync();
 
             var categorizedCount = 0;
@@ -927,22 +923,23 @@ namespace TheAccountant.Web.Controllers
         }
 
         private async Task<Category?> GetCategoryAsync(
-    string userId,
-    string? categoryName)
+                string userId,
+                string? categoryName,
+                int? existingCategoryId = null)
         {
-            if (string.IsNullOrWhiteSpace(categoryName))
+            if (IsUncategorized(categoryName))
             {
                 return null;
             }
 
-            categoryName = categoryName.Trim();
+            categoryName = categoryName!.Trim();
 
             return await _context.Categories
                 .AsNoTracking()
                 .FirstOrDefaultAsync(c =>
                     c.UserId == userId &&
-                    c.IsActive &&
-                    c.Name == categoryName);
+                    c.Name == categoryName &&
+                    (c.IsActive || c.Id == existingCategoryId));
         }
 
         private static bool IsUncategorized(string? category)
@@ -970,6 +967,7 @@ namespace TheAccountant.Web.Controllers
                 .Include(t => t.Account)
                 .Include(t => t.Tags)
                 .Include(t => t.ImportHashes)
+                .Include(t => t.CategoryDefinition)
                 .AsSplitQuery()
                 .Where(t =>
                     t.Account.UserId == userId &&

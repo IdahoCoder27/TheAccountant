@@ -67,7 +67,7 @@
 
                                         <p>
                                             <strong>Category:</strong>
-                                            @(transaction.Category ?? "Uncategorized")
+                                            @(transaction.CategoryDefinition?.Name ?? "Uncategorized")
                                         </p>
 
                                         <p>

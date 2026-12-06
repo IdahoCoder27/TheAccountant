@@ -1,0 +1,125 @@
+﻿@model TheAccountant.Web.Models.ViewModels.CategoryViewModel
+
+@{
+    ViewData["Title"] = Model.Id == 0
+        ? "Add Category"
+        : "Edit Category";
+}
+
+<div class="transactions-page">
+
+    <h2 class="section-title">
+        @ViewData["Title"]
+    </h2>
+
+    <p class="section-subtitle">
+        Configure your transaction category.
+    </p>
+
+    <div class="glass-card p-4"
+         style="max-width: 700px;">
+
+        <form asp-action="Edit"
+              asp-route-id="@Model.Id"
+              method="post">
+
+            <input asp-for="Id" type="hidden" />
+
+            <div asp-validation-summary="ModelOnly"
+                 class="text-danger mb-3">
+            </div>
+
+            <div class="mb-3">
+
+                <label asp-for="Name"
+                       class="form-label">
+                </label>
+
+                <input asp-for="Name"
+                       class="form-control"
+                       maxlength="100"
+                       placeholder="Example: Photography" />
+
+                <span asp-validation-for="Name"
+                      class="text-danger">
+                </span>
+
+                <div class="form-text">
+                    Category names must be unique.
+                </div>
+
+            </div>
+
+            <div class="mb-3">
+
+                <label asp-for="SortOrder"
+                       class="form-label">
+                </label>
+
+                <input asp-for="SortOrder"
+                       type="number"
+                       min="0"
+                       max="10000"
+                       class="form-control" />
+
+                <span asp-validation-for="SortOrder"
+                      class="text-danger">
+                </span>
+
+                <div class="form-text">
+                    Lower numbers appear first.
+                    Categories with equal sort orders
+                    appear alphabetically.
+                </div>
+
+            </div>
+
+            <div class="form-check mb-4">
+
+                <input asp-for="IsActive"
+                       class="form-check-input" />
+
+                <label asp-for="IsActive"
+                       class="form-check-label">
+                </label>
+
+                <div class="form-text">
+                    Inactive categories retain historical
+                    transactions and rules but cannot
+                    receive new assignments.
+                </div>
+
+            </div>
+
+            @if (Model.Id != 0)
+            {
+                <div class="alert alert-info">
+                    Renaming this category also changes its
+                    displayed name on associated transactions
+                    and categorization rules.
+                </div>
+            }
+
+            <div class="d-flex gap-2">
+
+                <button type="submit"
+                        class="btn btn-account-primary">
+                    Save Category
+                </button>
+
+                <a asp-action="Index"
+                   class="btn btn-outline-secondary">
+                    Cancel
+                </a>
+
+            </div>
+
+        </form>
+
+    </div>
+
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

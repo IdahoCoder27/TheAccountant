@@ -35,6 +35,7 @@ namespace TheAccountant.Web.Controllers
 
             var query = _context.CategoryRules
                 .AsNoTracking()
+                .Include(r => r.CategoryDefinition)
                 .Where(r => r.UserId == userId);
 
             if (!string.IsNullOrWhiteSpace(search))
@@ -43,7 +44,8 @@ namespace TheAccountant.Web.Controllers
 
                 query = query.Where(r =>
                     r.Pattern.Contains(search) ||
-                    r.Category.Contains(search));
+                    (r.CategoryDefinition != null &&
+                     r.CategoryDefinition.Name.Contains(search)));
             }
 
             ViewData["Search"] = search;
@@ -78,6 +80,7 @@ namespace TheAccountant.Web.Controllers
 
             var rule = await _context.CategoryRules
                 .AsNoTracking()
+                .Include(r => r.CategoryDefinition)
                 .FirstOrDefaultAsync(r =>
                     r.Id == id &&
                     r.UserId == userId);
@@ -91,7 +94,7 @@ namespace TheAccountant.Web.Controllers
             {
                 Id = rule.Id,
                 Pattern = rule.Pattern,
-                Category = rule.Category,
+                Category = rule.CategoryDefinition?.Name ?? string.Empty,
                 Priority = rule.Priority,
                 IsActive = rule.IsActive
             };
@@ -138,12 +141,30 @@ namespace TheAccountant.Web.Controllers
                     "Enter a pattern between 3 and 200 characters.");
             }
 
+            int? existingCategoryId = null;
+
+            if (model.Id > 0)
+            {
+                var currentRule = await _context.CategoryRules
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(r =>
+                        r.Id == model.Id &&
+                        r.UserId == userId);
+
+                if (currentRule is null)
+                {
+                    return NotFound();
+                }
+
+                existingCategoryId = currentRule.CategoryId;
+            }
+
             var validCategory = await _context.Categories
                 .AsNoTracking()
                 .FirstOrDefaultAsync(c =>
                     c.UserId == userId &&
-                    c.IsActive &&
-                    c.Name == model.Category);
+                    c.Name == model.Category &&
+                    (c.IsActive || c.Id == existingCategoryId));
 
             if (validCategory is null)
             {

@@ -348,8 +348,7 @@
                                 </td>
 
                                 <td>
-                                    @if (string.IsNullOrWhiteSpace(transaction.Category) ||
-                                                                transaction.Category == "Uncategorized")
+                                    @if (transaction.CategoryId == null)
                                     {
                                         <button type="button"
                                                 class="btn btn-sm btn-outline-warning"
@@ -368,8 +367,8 @@
                                                 data-bs-target="#categoryModal"
                                                 data-transaction-id="@transaction.Id"
                                                 data-transaction-description="@transaction.Description"
-                                                data-current-category="@transaction.Category">
-                                            @transaction.Category
+                                                data-current-category="@transaction.CategoryDefinition?.Name">
+                                            @transaction.CategoryDefinition?.Name
                                         </button>
                                     }
                                 </td>
