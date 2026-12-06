@@ -29,6 +29,19 @@
             </div>
         }
 
+        <form asp-controller="Transactions"
+              asp-action="AutoCategorize"
+              method="post">
+
+            <button type="submit"
+                    class="btn btn-account-primary"
+                    title="Apply known rules to all uncategorized transactions"
+                    onclick="return confirm('Apply known categorization rules to all uncategorized transactions?');">
+                Auto Categorize
+            </button>
+
+        </form>
+
         <div class="transactions-toolbar-actions">
 
             <a asp-controller="Transactions"
@@ -92,6 +105,18 @@
                     <option value="@name"></option>
                 }
             </datalist>
+        </div>
+
+        <div>
+            <label for="searchFilter" class="form-label">
+                Search transactions
+            </label>
+
+            <input id="searchFilter"
+                   name="search"
+                   value="@Model.Search"
+                   class="form-control"
+                   placeholder="Description or merchant" />
         </div>
 
         <button type="submit" class="btn btn-account-primary text-nowrap">
@@ -160,9 +185,9 @@
 
             <h3>
                 @(Model.Tag is null
-                    ? "No transactions yet"
-                    : "No transactions match this tag")
-            </h3>
+                            ? "No transactions yet"
+                            : "No transactions match this tag")
+        </h3>
 
             <p>
                 Add a transaction manually or import transaction data
@@ -176,7 +201,7 @@
             </a>
 
         </div>
-    }
+        }
     else
     {
         <div class="glass-card p-3 mb-3 d-flex flex-wrap align-items-center gap-3">
@@ -193,6 +218,15 @@
                     data-bs-target="#bulkTagsModal"
                     disabled>
                 Add tags to selected
+            </button>
+
+            <button type="button"
+                    id="bulkCategoryOpen"
+                    class="btn btn-account-primary"
+                    data-bs-toggle="modal"
+                    data-bs-target="#bulkCategoryModal"
+                    disabled>
+                Assign category to selected
             </button>
 
             <button type="button"
@@ -255,15 +289,15 @@
 
                                         <strong>
                                             @(string.IsNullOrWhiteSpace(transaction.Merchant)
-                                                ? transaction.Description
-                                                : transaction.Merchant)
-                                        </strong>
+                                                                                ? transaction.Description
+                                                                                : transaction.Merchant)
+                                </strong>
 
-                                        @if (!string.IsNullOrWhiteSpace(transaction.Merchant) &&
-                                             !string.Equals(
-                                                 transaction.Merchant,
-                                                 transaction.Description,
-                                                 StringComparison.OrdinalIgnoreCase))
+                                @if (!string.IsNullOrWhiteSpace(transaction.Merchant) &&
+                                                                !string.Equals(
+                                                                transaction.Merchant,
+                                                                transaction.Description,
+                                                                StringComparison.OrdinalIgnoreCase))
                                         {
                                             <span>
                                                 @transaction.Description
@@ -305,7 +339,7 @@
 
                                 <td>
                                     @if (string.IsNullOrWhiteSpace(transaction.Category) ||
-                                         transaction.Category == "Uncategorized")
+                                                                transaction.Category == "Uncategorized")
                                     {
                                         <button type="button"
                                                 class="btn btn-sm btn-outline-warning"
@@ -340,34 +374,34 @@
                                                 @tag.Name
                                             </a>
                                         }
-                                    </div>
+                                </div>
 
-                                    <button type="button"
-                                            class="btn btn-sm btn-outline-secondary"
-                                            data-bs-toggle="modal"
-                                            data-bs-target="#tagsModal"
-                                            data-transaction-id="@transaction.Id"
-                                            data-description="@transaction.Description"
-                                            data-tags="@string.Join(", ", transaction.Tags.OrderBy(t => t.Name).Select(t => t.Name))">
-                                        @(transaction.Tags.Any() ? "Edit tags" : "Add tags")
-                                    </button>
-                                </td>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#tagsModal"
+                                        data-transaction-id="@transaction.Id"
+                                        data-description="@transaction.Description"
+                                        data-tags="@string.Join(", ", transaction.Tags.OrderBy(t => t.Name).Select(t => t.Name))">
+                                    @(transaction.Tags.Any() ? "Edit tags" : "Add tags")
+                                </button>
+                            </td>
 
-                                <td>
-                                    <span class="transaction-source">
-                                        @transaction.Source
-                                    </span>
-                                </td>
+                            <td>
+                                <span class="transaction-source">
+                                    @transaction.Source
+                                </span>
+                            </td>
 
-                                <td class="transaction-amount
-                                    @(transaction.Amount >= 0 ? "positive" : "negative")">
+                            <td class="transaction-amount
+                                        @(transaction.Amount >= 0 ? "positive" : "negative")">
 
-                                    @(transaction.Amount >= 0
-                                        ? "+" + transaction.Amount.ToString("C")
-                                        : transaction.Amount.ToString("C"))
+                                @(transaction.Amount >= 0
+                                                            ? "+" + transaction.Amount.ToString("C")
+                                                            : transaction.Amount.ToString("C"))
 
-                                </td>
-                                <td class="text-end">
+                        </td>
+                        <td class="text-end">
 
                                     <div class="d-flex justify-content-end gap-2">
 
@@ -395,7 +429,7 @@
 
                                 </td>
                             </tr>
-                        }
+                                        }
 
                     </tbody>
 
@@ -490,6 +524,10 @@
                            name="tag"
                            value="@Model.Tag" />
 
+                    <input type="hidden"
+                           name="search"
+                           value="@Model.Search" />
+
                 </div>
 
                 <div class="modal-footer">
@@ -503,6 +541,107 @@
                     <button type="submit"
                             class="btn btn-account-primary">
                         Save Category
+                    </button>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+</div>
+
+<div class="modal fade"
+     id="bulkCategoryModal"
+     tabindex="-1"
+     aria-labelledby="bulkCategoryModalLabel"
+     aria-hidden="true">
+
+    <div class="modal-dialog modal-dialog-centered">
+
+        <div class="modal-content category-modal">
+
+            <form id="bulkCategoryForm"
+                  asp-controller="Transactions"
+                  asp-action="UpdateSelectedCategories"
+                  method="post">
+
+                <div class="modal-header">
+
+                    <h5 class="modal-title"
+                        id="bulkCategoryModalLabel">
+                        Assign Category
+                    </h5>
+
+                    <button type="button"
+                            class="btn-close"
+                            data-bs-dismiss="modal"
+                            aria-label="Close">
+                    </button>
+
+                </div>
+
+                <div class="modal-body">
+
+                    <input type="hidden"
+                           name="tag"
+                           value="@Model.Tag" />
+
+                    <input type="hidden"
+                           name="categoryFilter"
+                           value="@Model.CategoryFilter" />
+
+                    <input type="hidden"
+                           name="search"
+                           value="@Model.Search" />
+
+                    <div id="bulkCategoryIds"></div>
+
+                    <p id="bulkCategorySummary"></p>
+
+                    <p class="small">
+                        Existing categories on selected
+                        transactions will be replaced.
+                    </p>
+
+                    <label for="bulkCategorySelect"
+                           class="form-label">
+                        Category
+                    </label>
+
+                    <select id="bulkCategorySelect"
+                            name="category"
+                            class="form-select"
+                            required>
+
+                        <option value="">
+                            Select a category
+                        </option>
+
+                        @foreach (var category in TransactionCategories.All)
+                        {
+                            <option value="@category">
+                                @category
+                            </option>
+                        }
+
+                    </select>
+
+                </div>
+
+                <div class="modal-footer">
+
+                    <button type="button"
+                            class="btn btn-outline-secondary"
+                            data-bs-dismiss="modal">
+                        Cancel
+                    </button>
+
+                    <button type="submit"
+                            class="btn btn-account-primary">
+                        Apply Category
                     </button>
 
                 </div>

@@ -8,6 +8,20 @@
         const countLabel = document.getElementById("bulkSelectionCount");
         const modal = document.getElementById("bulkTagsModal");
         const form = document.getElementById("bulkTagsForm");
+        const categoryOpenButton =
+            document.getElementById("bulkCategoryOpen");
+
+        const categoryModal =
+            document.getElementById("bulkCategoryModal");
+
+        const categoryForm =
+            document.getElementById("bulkCategoryForm");
+
+        const categorySummary =
+            document.getElementById("bulkCategorySummary");
+
+        const categoryIds =
+            document.getElementById("bulkCategoryIds");
 
         if (!selectAll || !openButton || !clearButton ||
             !countLabel || !modal || !form) {
@@ -47,6 +61,10 @@
                 count < checkboxes.length;
 
             openButton.disabled =
+                count === 0 ||
+                count > maximumSelection;
+
+            categoryOpenButton.disabled =
                 count === 0 ||
                 count > maximumSelection;
 
@@ -123,6 +141,51 @@
 
         modal.addEventListener("hidden.bs.modal", () => {
             showError("");
+        });
+
+        categoryModal.addEventListener(
+            "show.bs.modal", event => {
+
+                const count = selectedCount();
+
+                if (count === 0 ||
+                    count > maximumSelection) {
+
+                    event.preventDefault();
+                    refreshSelection();
+                    return;
+                }
+
+                categorySummary.textContent =
+                    `Assign a category to ${count} selected ` +
+                    `transaction${count === 1 ? "" : "s"}.`;
+            });
+
+        categoryForm.addEventListener("submit", event => {
+
+            const selected = checkboxes.filter(
+                checkbox => checkbox.checked);
+
+            if (selected.length === 0 ||
+                selected.length > maximumSelection) {
+
+                event.preventDefault();
+                refreshSelection();
+                return;
+            }
+
+            categoryIds.replaceChildren();
+
+            for (const checkbox of selected) {
+
+                const input = document.createElement("input");
+
+                input.type = "hidden";
+                input.name = "ids";
+                input.value = checkbox.value;
+
+                categoryIds.appendChild(input);
+            }
         });
 
         window.addEventListener("pageshow", refreshSelection);
