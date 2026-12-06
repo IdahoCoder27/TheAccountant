@@ -71,6 +71,7 @@ Excel and CSV formats may be supported depending on the financial institution.
 - C#
 - Entity Framework Core
 - SQL Server
+- Javascript
 - ASP.NET Core Identity
 - Razor
 - Bootstrap
