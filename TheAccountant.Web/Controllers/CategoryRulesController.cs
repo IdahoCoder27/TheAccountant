@@ -227,8 +227,7 @@ namespace TheAccountant.Web.Controllers
             }
 
             rule.Pattern = pattern;
-            rule.Category = validCategory!.Name;
-            rule.CategoryId = validCategory.Id;
+            rule.CategoryId = validCategory!.Id;
             rule.Priority = model.Priority;
             rule.IsActive = model.IsActive;
 

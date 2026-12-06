@@ -14,13 +14,9 @@ namespace TheAccountant.Web.Models
         [StringLength(200)]
         public string Pattern { get; set; } = string.Empty;
 
-        [Required]
-        [StringLength(100)]
-        public string Category { get; set; } = string.Empty;
+        public int CategoryId { get; set; }
 
-        public int? CategoryId { get; set; }
-
-        public Category? CategoryDefinition { get; set; }
+        public Category CategoryDefinition { get; set; } = null!;
 
         public int Priority { get; set; } = 100;
 

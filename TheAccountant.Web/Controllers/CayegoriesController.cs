@@ -225,34 +225,6 @@ namespace TheAccountant.Web.Controllers
                         return View(model);
                     }
                 }
-
-                if (nameChanged)
-                {
-                    // Temporary legacy column synchronization.
-                    var transactions =
-                        await _context.Transactions
-                            .Where(t =>
-                                t.CategoryId == category.Id &&
-                                t.Account.UserId == userId)
-                            .ToListAsync();
-
-                    foreach (var transaction in transactions)
-                    {
-                        transaction.Category = name;
-                    }
-
-                    var rules =
-                        await _context.CategoryRules
-                            .Where(r =>
-                                r.CategoryId == category.Id &&
-                                r.UserId == userId)
-                            .ToListAsync();
-
-                    foreach (var rule in rules)
-                    {
-                        rule.Category = name;
-                    }
-                }
             }
 
             category.Name = name;

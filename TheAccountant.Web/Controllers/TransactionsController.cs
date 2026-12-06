@@ -214,7 +214,6 @@ namespace TheAccountant.Web.Controllers
                 Amount = model.Direction == TransactionDirection.Expense
                             ? -Math.Abs(model.Amount)
                             : Math.Abs(model.Amount),
-                Category = selectedCategory?.Name,
                 CategoryId = selectedCategory?.Id,
                 IsPending = model.IsPending,
                 IsRecurring = model.IsRecurring,
@@ -447,7 +446,6 @@ namespace TheAccountant.Web.Controllers
                     ? -Math.Abs(model.Amount)
                     : Math.Abs(model.Amount);
             TransactionTagNames.Apply(transaction, tagNames);
-            transaction.Category = selectedCategory?.Name;
             transaction.CategoryId = selectedCategory?.Id;
             transaction.IsPending = model.IsPending;
             transaction.IsRecurring = model.IsRecurring;
@@ -527,7 +525,6 @@ namespace TheAccountant.Web.Controllers
                 return NotFound();
             }
 
-            transaction.Category = validCategory.Name;
             transaction.CategoryId = validCategory.Id;
 
             await _context.SaveChangesAsync();
@@ -827,12 +824,19 @@ namespace TheAccountant.Web.Controllers
 
                 var existingRule = matchingRules.SingleOrDefault();
 
-                if (existingRule.CategoryId != validCategory.Id)
+                if (existingRule is not null)
                 {
-                    return Fail(
-                        $"A rule for '{pattern}' already exists " +
-                        $"with category " +
-                        $"'{existingRule.CategoryDefinition?.Name ?? "Unknown"}'.");
+                    if (existingRule.CategoryId != validCategory.Id)
+                    {
+                        return Fail(
+                            $"A rule for '{pattern}' already exists " +
+                            $"with category " +
+                            $"'{existingRule.CategoryDefinition?.Name ?? "Unknown"}'.");
+                    }
+
+                    existingRule.IsActive = true;
+
+                    ruleMessage = " Existing rule retained and enabled.";
                 }
                 else
                 {
@@ -840,7 +844,6 @@ namespace TheAccountant.Web.Controllers
                     {
                         UserId = userId,
                         Pattern = pattern,
-                        Category = validCategory.Name,
                         CategoryId = validCategory.Id,
                         Priority = 100,
                         IsActive = true,
@@ -853,7 +856,6 @@ namespace TheAccountant.Web.Controllers
 
             foreach (var transaction in transactions)
             {
-                transaction.Category = validCategory.Name;
                 transaction.CategoryId = validCategory.Id;
             }
 
@@ -899,7 +901,6 @@ namespace TheAccountant.Web.Controllers
                     continue;
                 }
 
-                transaction.Category = category.Name;
                 transaction.CategoryId = category.Id;
 
                 categorizedCount++;
@@ -1075,17 +1076,6 @@ namespace TheAccountant.Web.Controllers
                 return View("Reconcile", model);
             }
 
-            // Ensure legacy category assignments have been migrated.
-            if ((pending.CategoryId is null &&
-                 !IsUncategorized(pending.Category)) ||
-                (posted.CategoryId is null &&
-                 !IsUncategorized(posted.Category)))
-            {
-                return Fail(
-                    "One or more category assignments " +
-                    "have not been migrated.");
-            }
-
             // Never silently discard conflicting categories.
             if (pending.CategoryId.HasValue &&
                 posted.CategoryId.HasValue &&
@@ -1146,7 +1136,6 @@ namespace TheAccountant.Web.Controllers
 
             // All validation is complete.
             posted.CategoryId = category?.Id;
-            posted.Category = category?.Name;
 
             posted.Notes = string.IsNullOrWhiteSpace(combinedNotes)
                 ? null

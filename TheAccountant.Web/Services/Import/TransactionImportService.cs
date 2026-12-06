@@ -349,24 +349,6 @@ namespace TheAccountant.Web.Services.Import
                                     "The pending transaction has an invalid category.");
                             }
                         }
-                        else if (!string.IsNullOrWhiteSpace(pendingMatch.Category) &&
-                                 !string.Equals(
-                                     pendingMatch.Category.Trim(),
-                                     "Uncategorized",
-                                     StringComparison.OrdinalIgnoreCase))
-                        {
-                            pendingCategory = categories.FirstOrDefault(c =>
-                                string.Equals(
-                                    c.Name,
-                                    pendingMatch.Category.Trim(),
-                                    StringComparison.OrdinalIgnoreCase));
-
-                            if (pendingCategory is null)
-                            {
-                                throw new InvalidOperationException(
-                                    "Unable to resolve the existing pending category.");
-                            }
-                        }
                         else
                         {
                             pendingCategory = await ResolveCategoryAsync(
@@ -375,7 +357,6 @@ namespace TheAccountant.Web.Services.Import
                                 categories);
                         }
 
-                        pendingMatch.Category = pendingCategory?.Name;
                         pendingMatch.CategoryId = pendingCategory?.Id;
 
                         pendingMatch.IsPending = false;
@@ -427,7 +408,6 @@ namespace TheAccountant.Web.Services.Import
                     Description = row.Description,
                     Merchant = row.Merchant,
                     Amount = row.Amount!.Value,
-                    Category = category?.Name,
                     CategoryId = category?.Id,
                     IsPending = row.IsPending,
                     IsRecurring = false,
