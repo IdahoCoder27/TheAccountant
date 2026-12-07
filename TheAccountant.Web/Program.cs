@@ -50,6 +50,10 @@ builder.Services.AddScoped<
     ICategoryService,
     CategoryService>();
 
+builder.Services.AddScoped<
+    IReportingService,
+    ReportingService>();
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())

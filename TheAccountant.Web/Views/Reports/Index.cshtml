@@ -1,0 +1,535 @@
+﻿@model TheAccountant.Web.Models.ViewModels.FinancialReportViewModel
+@using System.Globalization
+
+@{
+    ViewData["Title"] = "Financial Analytics";
+
+    string TagName(string normalizedName) => Model.TagOptions
+        .FirstOrDefault(t => t.NormalizedName == normalizedName)?.Name
+        ?? normalizedName;
+
+    Dictionary<string, string> Drill(
+        DateTime? start = null,
+        DateTime? end = null,
+        bool setCategory = false,
+        int? categoryId = null,
+        bool setTag = false,
+        string? tag = null,
+        bool clearTagDrill = false)
+    {
+        var filter = Model.Filter;
+        var values = new Dictionary<string, string>
+        {
+            ["Filter.StartDate"] = (start ?? filter.StartDate)
+                .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ["Filter.EndDate"] = (end ?? filter.EndDate)
+                .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ["Filter.IncludePending"] = filter.IncludePending.ToString()
+        };
+
+        if (filter.AccountId.HasValue)
+        {
+            values["Filter.AccountId"] = filter.AccountId.Value
+                .ToString(CultureInfo.InvariantCulture);
+        }
+
+        var selectedCategory = setCategory ? categoryId : filter.CategoryId;
+        var uncategorized = setCategory
+            ? categoryId == null
+            : filter.UncategorizedOnly;
+
+        if (selectedCategory.HasValue && !uncategorized)
+        {
+            values["Filter.CategoryId"] = selectedCategory.Value
+                .ToString(CultureInfo.InvariantCulture);
+        }
+
+        values["Filter.UncategorizedOnly"] = uncategorized.ToString();
+
+        var groups = filter.TagGroups.Select(g => g.Tags.ToList()).ToList();
+        var drillTags = clearTagDrill
+            ? new List<string>()
+            : filter.DrillTags.ToList();
+        var untagged = filter.UntaggedOnly;
+
+        if (setTag)
+        {
+            if (tag is null)
+            {
+                untagged = true;
+                groups.Clear();
+                drillTags.Clear();
+            }
+            else
+            {
+                untagged = false;
+                if (!drillTags.Contains(tag, StringComparer.OrdinalIgnoreCase))
+                {
+                    drillTags.Add(tag);
+                }
+            }
+        }
+
+        if (!untagged)
+        {
+            for (var i = 0; i < groups.Count; i++)
+            {
+                for (var j = 0; j < groups[i].Count; j++)
+                {
+                    values[$"Filter.TagGroups[{i}].Tags[{j}]"] = groups[i][j];
+                }
+            }
+
+            for (var i = 0; i < drillTags.Count; i++)
+            {
+                values[$"Filter.DrillTags[{i}]"] = drillTags[i];
+            }
+        }
+
+        values["Filter.UntaggedOnly"] = untagged.ToString();
+        return values;
+    }
+
+    var editableGroups = Model.Filter.TagGroups
+        .Select(g => g.Tags.ToList()).ToList();
+
+    if (editableGroups.Count == 0)
+    {
+        editableGroups.Add(new List<string>());
+    }
+}
+
+<div class="transactions-page">
+
+    <h2 class="section-title">Financial Analytics</h2>
+    <p class="section-subtitle">Explore income, spending and cash flow.</p>
+
+    <!-- Active report scope -->
+    <div class="glass-card p-3 mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <strong>Report Scope:</strong>
+            <span class="badge bg-secondary">
+                @Model.Filter.StartDate.ToString("MMM d, yyyy")
+                - @Model.Filter.EndDate.ToString("MMM d, yyyy")
+            </span>
+
+            @if (Model.Filter.AccountId.HasValue)
+            {
+                <span class="badge bg-secondary">
+                    @(Model.AccountOptions.FirstOrDefault(a =>
+                                    a.Id == Model.Filter.AccountId)?.Name ?? "Selected account")
+            </span>
+                        }
+
+            @if (Model.Filter.UncategorizedOnly)
+            {
+                <span class="badge bg-secondary">Uncategorized</span>
+            }
+            else if (Model.Filter.CategoryId.HasValue)
+            {
+                <span class="badge bg-secondary">
+                    @(Model.CategoryOptions.FirstOrDefault(c =>
+                                    c.Id == Model.Filter.CategoryId)?.Name ?? "Selected category")
+            </span>
+                        }
+
+            @if (Model.Filter.IncludePending)
+            {
+                <span class="badge bg-warning text-dark">Includes pending</span>
+            }
+
+            @if (Model.Filter.UntaggedOnly)
+            {
+                <span class="badge bg-secondary">Untagged</span>
+            }
+            else
+            {
+                for (var i = 0; i < Model.Filter.TagGroups.Count; i++)
+                {
+                    if (i > 0)
+                    {
+                        <strong class="text-warning">OR</strong>
+                    }
+
+                    <span class="border rounded p-2 d-inline-flex flex-wrap align-items-center gap-1">
+                        @for (var j = 0; j < Model.Filter.TagGroups[i].Tags.Count; j++)
+                        {
+                            if (j > 0)
+                            {
+                                <small>AND</small>
+                            }
+                            <span class="badge bg-primary">
+                                @TagName(Model.Filter.TagGroups[i].Tags[j])
+                            </span>
+                        }
+                    </span>
+                }
+
+                if (Model.Filter.DrillTags.Any())
+                {
+                    <strong>Drill-down (AND):</strong>
+                    @foreach (var drillTag in Model.Filter.DrillTags)
+                    {
+                        <span class="badge bg-success">@TagName(drillTag)</span>
+                    }
+                    <a asp-action="Index"
+                       asp-all-route-data="@(Drill(clearTagDrill: true))"
+                       class="btn btn-sm btn-outline-secondary">
+                        Clear Tag Drill-down
+                    </a>
+                }
+            }
+
+            <a asp-action="Index" class="btn btn-sm btn-outline-secondary ms-auto">
+                Reset Report
+            </a>
+        </div>
+    </div>
+
+    <!-- Report filters -->
+    <form asp-action="Index" method="get" class="glass-card p-3 mb-4">
+        @for (var i = 0; i < Model.Filter.DrillTags.Count; i++)
+        {
+            <input type="hidden" name="Filter.DrillTags[@i]"
+                   value="@Model.Filter.DrillTags[i]" />
+        }
+
+        <div class="row g-3">
+            <div class="col-md-3">
+                <label asp-for="Filter.StartDate" class="form-label">Start Date</label>
+                <input asp-for="Filter.StartDate" type="date" class="form-control" />
+            </div>
+            <div class="col-md-3">
+                <label asp-for="Filter.EndDate" class="form-label">End Date</label>
+                <input asp-for="Filter.EndDate" type="date" class="form-control" />
+            </div>
+            <div class="col-md-3">
+                <label asp-for="Filter.AccountId" class="form-label">Account</label>
+                <select asp-for="Filter.AccountId" class="form-select">
+                    <option value="">All Accounts</option>
+                    @foreach (var account in Model.AccountOptions)
+                    {
+                        <option value="@account.Id">@account.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="Filter.CategoryId" class="form-label">Category</label>
+                <select asp-for="Filter.CategoryId" class="form-select">
+                    <option value="">All Categories</option>
+                    @foreach (var category in Model.CategoryOptions)
+                    {
+                        <option value="@category.Id">@category.Name</option>
+                    }
+                </select>
+            </div>
+
+            <!-- Advanced tag filtering: AND within groups, OR between groups -->
+            <div class="col-12">
+                <h5>Advanced Tag Filters</h5>
+                <p class="form-text">
+                    All selected tags within a group must match (AND).
+                    Transactions can match any group (OR).
+                </p>
+
+                <div id="reportTagGroups">
+                    @for (var i = 0; i < editableGroups.Count; i++)
+                    {
+                        <div class="mb-3" data-report-tag-group>
+                            <div class="text-center fw-bold my-2"
+                                 data-group-connector hidden="@(i == 0)">
+                                OR
+                            </div>
+
+                            <div class="border rounded p-3">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                                    <strong data-group-title>Group @(i + 1)</strong>
+                                    <span class="text-secondary">Match all (AND)</span>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-danger"
+                                            data-remove-group
+                                            disabled="@(editableGroups.Count == 1)">
+                                        Remove
+                                    </button>
+                                </div>
+
+                                <input type="hidden" name="Filter.TagGroups.Index"
+                                       value="@i" data-group-index />
+
+                                <input type="search" class="form-control mb-2"
+                                       placeholder="Search tags..."
+                                       aria-label="Search group tags" data-group-search />
+
+                                <div style="max-height: 180px; overflow-y: auto;">
+                                    @foreach (var tag in Model.TagOptions)
+                                    {
+                                        <label class="d-flex align-items-center gap-2 mb-2"
+                                               data-group-option>
+                                            <input type="checkbox" class="form-check-input mt-0"
+                                                   name="Filter.TagGroups[@i].Tags"
+                                                   value="@tag.NormalizedName"
+                                                   checked="@(editableGroups[i].Contains(tag.NormalizedName))" />
+                                            <span>@tag.Name</span>
+                                        </label>
+                                    }
+                                    @if (!Model.TagOptions.Any())
+                                    {
+                                        <span>No tags available.</span>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                <button type="button" id="addReportTagGroup" class="btn btn-outline-secondary">
+                    + Add OR Group
+                </button>
+                <div class="form-text mt-2">
+                    Empty groups are ignored. Untagged Only overrides tag groups.
+                    Use up to 10 groups and 30 total tag conditions, including drill-downs.
+                </div>
+            </div>
+
+            <div class="col-12 d-flex flex-wrap align-items-center gap-3">
+                <div class="form-check">
+                    <input asp-for="Filter.IncludePending" class="form-check-input" />
+                    <label asp-for="Filter.IncludePending" class="form-check-label">Include Pending</label>
+                </div>
+                <div class="form-check">
+                    <input asp-for="Filter.UncategorizedOnly" class="form-check-input" />
+                    <label asp-for="Filter.UncategorizedOnly" class="form-check-label">Uncategorized Only</label>
+                </div>
+                <div class="form-check">
+                    <input asp-for="Filter.UntaggedOnly" class="form-check-input" />
+                    <label asp-for="Filter.UntaggedOnly" class="form-check-label">Untagged Only</label>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex gap-2 mt-3">
+            <button type="submit" class="btn btn-account-primary">Apply Filters</button>
+            <a asp-action="Index" class="btn btn-outline-secondary">Reset Filters</a>
+        </div>
+    </form>
+
+    <!-- Financial summary -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="glass-card p-4">
+                <span>Income</span>
+                <h2 class="text-success">@Model.Income.ToString("C")</h2>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="glass-card p-4">
+                <span>Spending</span>
+                <h2>@Model.Spending.ToString("C")</h2>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="glass-card p-4">
+                <span>Net Cash Flow</span>
+                <h2 class="@(Model.NetCashFlow >= 0 ? "text-success" : "text-danger")">
+                    @Model.NetCashFlow.ToString("C")
+                </h2>
+            </div>
+        </div>
+    </div>
+
+    <!-- Interactive Chart.js reports -->
+    <div id="reportCharts" hidden>
+        <div class="glass-card p-4 mb-4">
+            <h4>Monthly Cash Flow</h4>
+            <p class="section-subtitle">Select a month to explore its financial activity.</p>
+            <div style="position: relative; height: 320px;">
+                <canvas id="reportMonthChart" role="img" aria-label="Monthly income and spending chart"></canvas>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-lg-5">
+                <div class="glass-card p-4 h-100">
+                    <h4>Spending Distribution</h4>
+                    <p class="section-subtitle">Select a category to drill down.</p>
+                    <div style="position: relative; height: 350px;">
+                        <canvas id="reportCategoryDoughnut" role="img" aria-label="Spending distribution by category"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-7">
+                <div class="glass-card p-4 h-100">
+                    <h4>Spending by Category</h4>
+                    <p class="section-subtitle">Select a category to explore its tags.</p>
+                    <div style="position: relative; height: 350px;">
+                        <canvas id="reportCategoryChart" role="img" aria-label="Spending by category bar chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="glass-card p-4 mb-4">
+            <h4>Spending by Tag</h4>
+            <p class="section-subtitle">
+                Select a tag to view matching transactions. Tag totals may overlap.
+            </p>
+            <div style="position: relative; height: 300px;">
+                <canvas id="reportTagChart" role="img" aria-label="Spending by tag bar chart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Monthly data and accessible drill-down links -->
+    <div class="glass-card p-3 mb-4">
+        <h4>Monthly Cash Flow</h4>
+        <p class="section-subtitle">Select a month to drill down.</p>
+        <div class="table-responsive">
+            <table id="reportMonthTable" class="transaction-table">
+                <thead>
+                    <tr>
+                        <th>Month</th>
+                        <th>Income</th>
+                        <th>Spending</th>
+                        <th>Net Cash Flow</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var month in Model.Months)
+                    {
+                        var monthEnd = new DateTime(month.MonthStart.Year,
+                        month.MonthStart.Month,
+                        DateTime.DaysInMonth(month.MonthStart.Year, month.MonthStart.Month));
+                        var start = month.MonthStart < Model.Filter.StartDate
+                        ? Model.Filter.StartDate : month.MonthStart;
+                        var end = monthEnd > Model.Filter.EndDate
+                        ? Model.Filter.EndDate : monthEnd;
+
+                        <tr data-label="@month.Label"
+                            data-income="@month.Income.ToString(CultureInfo.InvariantCulture)"
+                            data-spending="@month.Spending.ToString(CultureInfo.InvariantCulture)">
+                            <td>
+                                <a asp-action="Index" asp-all-route-data="@(Drill(start, end))">@month.Label</a>
+                            </td>
+                            <td>@month.Income.ToString("C")</td>
+                            <td>@month.Spending.ToString("C")</td>
+                            <td class="@(month.NetCashFlow >= 0 ? "text-success" : "text-danger")">
+                                @month.NetCashFlow.ToString("C")
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Category and tag data; consumed by reports.js -->
+    <div class="row g-3 mb-4">
+        <div class="col-lg-6">
+            <div class="glass-card p-3 h-100">
+                <h4>Spending by Category</h4>
+                <div class="table-responsive">
+                    <table id="reportCategoryTable" class="transaction-table">
+                        <thead>
+                            <tr><th>Category</th><th>Transactions</th><th>Amount</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var category in Model.Categories)
+                            {
+                                <tr data-label="@category.Name"
+                                    data-amount="@category.Amount.ToString(CultureInfo.InvariantCulture)">
+                                    <td>
+                                        <a asp-action="Index"
+                                           asp-all-route-data="@(Drill(setCategory: true, categoryId: category.CategoryId))">
+                                            @category.Name
+                                        </a>
+                                    </td>
+                                    <td>@category.TransactionCount</td>
+                                    <td>@category.Amount.ToString("C")</td>
+                                </tr>
+                            }
+                            @if (!Model.Categories.Any())
+                            {
+                                <tr><td colspan="3" class="text-center p-3">No matching spending.</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="glass-card p-3 h-100">
+                <h4>Spending by Tag</h4>
+                <p class="section-subtitle">Tag totals may overlap.</p>
+                <div class="table-responsive">
+                    <table id="reportTagTable" class="transaction-table">
+                        <thead>
+                            <tr><th>Tag</th><th>Transactions</th><th>Amount</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var tag in Model.Tags)
+                            {
+                                <tr data-label="@tag.Name"
+                                    data-amount="@tag.Amount.ToString(CultureInfo.InvariantCulture)">
+                                    <td>
+                                        <a asp-action="Index"
+                                           asp-all-route-data="@(Drill(setTag: true, tag: tag.NormalizedName))">
+                                            @tag.Name
+                                        </a>
+                                    </td>
+                                    <td>@tag.TransactionCount</td>
+                                    <td>@tag.Amount.ToString("C")</td>
+                                </tr>
+                            }
+                            @if (!Model.Tags.Any())
+                            {
+                                <tr><td colspan="3" class="text-center p-3">No matching spending.</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Matching spending transaction preview -->
+    <div class="glass-card p-3 mb-4">
+        <h4>Spending Transactions</h4>
+        <p class="section-subtitle">
+            Showing @Model.SpendingTransactions.Count of @Model.SpendingTransactionCount matching spending transactions.
+        </p>
+        <div class="table-responsive">
+            <table class="transaction-table">
+                <thead>
+                    <tr><th>Date</th><th>Description</th><th>Category</th><th>Amount</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var transaction in Model.SpendingTransactions)
+                    {
+                        <tr>
+                            <td>@transaction.Date.ToString("MMM d, yyyy")</td>
+                            <td>
+                                <a asp-controller="Transactions" asp-action="Edit" asp-route-id="@transaction.Id">
+                                    @transaction.Description
+                                </a>
+                                @if (transaction.IsPending)
+                                {
+                                    <span class="badge bg-warning text-dark">Pending</span>
+                                }
+                            </td>
+                            <td>@(transaction.CategoryDefinition?.Name ?? "Uncategorized")</td>
+                            <td class="text-danger">@transaction.Amount.ToString("C")</td>
+                        </tr>
+                    }
+                    @if (!Model.SpendingTransactions.Any())
+                    {
+                        <tr><td colspan="4" class="text-center p-3">No matching spending transactions.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/reports.js" asp-append-version="true"></script>
+}
